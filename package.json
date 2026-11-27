@@ -1,0 +1,11 @@
+{
+  "name": "polyglot-v2",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "format": "biome check --write --unsafe"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.6"
+  }
+}
