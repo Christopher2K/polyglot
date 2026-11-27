@@ -1,0 +1,12 @@
+{
+  "name": "polyglot-v2",
+  "id": "com.example.polyglotv2",
+  "version": "1.0.0",
+  "build": 1,
+  "entry": "app/app.tsx",
+  "dependencies": {
+    "polyglot-v2-native": {
+      "path": "ext/polyglot-v2-native"
+    }
+  }
+}

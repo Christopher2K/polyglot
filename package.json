@@ -6,6 +6,7 @@
     "format": "biome check --write --unsafe"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.6"
+    "@biomejs/biome": "2.6.6",
+    "typescript": "^7.0.2"
   }
 }

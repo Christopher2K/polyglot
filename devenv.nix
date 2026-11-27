@@ -61,6 +61,10 @@ in
   packages = [
     pkgs.git
     nsh
+  ] ++ lib.optionals pkgs.stdenv.isLinux [
+    pkgs.pkg-config
+    pkgs.gtk4
+    pkgs.webkitgtk_6_0
   ];
 
   languages.rust = {
