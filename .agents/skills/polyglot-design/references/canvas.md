@@ -1,0 +1,69 @@
+# Polyglot Doop canvas
+
+Last verified: 2026-11-27
+
+## Location
+
+- Canvas: **Polyglot — Desktop App**
+- URL: https://doop.coollab.dev/c/50GAyynCCQ
+- Canvas ID: `50GAyynCCQ`
+- Desktop page: **Desktop controller** — `50GAyynCCQ:page1`
+- Component page: **Components** — `page-mwzk79rm`
+
+Design artifacts are hosted on Doop, not stored as frame HTML in this repository. `SPECIFICATION.md` remains the behavioral source of truth.
+
+## Current screen matrix
+
+All controller frames are 1440 × 960.
+
+| Screen | Dark frame ID | Light frame ID |
+| --- | --- | --- |
+| Live | `7dRHRfUo6h` | `FK-OijOOVR` |
+| Appearance | `OKV025iAsb` | `m7zQ5OWYMG` |
+| Settings | `RNZm2AmUkl` | `gdvVteRwAb` |
+
+The desktop shell has a fixed left navigation rail and a top bar containing global session status, Stop translation, and close-to-tray on the far right. Live status and Stop remain available on every primary section.
+
+Other frames may belong to the user or other agents. Check ownership and recency with `get_canvas`; do not modify unrelated frames without a request.
+
+## Shared components
+
+- Actions: `Button`, `IconButton`, `Toggle`
+- Status and navigation: `Badge`, `NavItem`, `Sidebar`, `Topbar`
+- Composition: `Card`, `SettingRow`
+- Controls: `SelectField`, `TextField`, `SliderField`, `ColorField`
+
+Compose these with `<doop-use>`. The sidebar navigation uses `NavItem` instances for Live, Appearance, and Settings.
+
+## Theme and visual language
+
+- Direction: restrained late-night broadcast control room.
+- Accent: signal vermilion, used for primary actions and active navigation.
+- Controller font: `Geist`.
+- Caption/URL/diagnostic font: `JetBrains Mono`.
+- Icon family: Phosphor (`ph:*`), fetched with `search_icons`.
+
+Key color roles include:
+
+- App surfaces: `--color-ground`, `--color-sidebar`, `--color-surface`, `--color-surface-subtle`, `--color-surface-hover`
+- Borders: `--color-border`, `--color-border-strong`
+- Text: `--color-ink`, `--color-muted`, `--color-faint`
+- Accent: `--color-accent`, `--color-accent-hover`, `--color-accent-soft`, `--color-on-accent`
+- State: `--color-live`, `--color-live-soft`, `--color-warning`, `--color-warning-soft`, `--color-danger`
+- OBS sample: `--color-caption-bg`, `--color-caption-text`
+
+Light is the default token theme; dark is named `dark`. The OBS caption sample keeps white caption text over its translucent dark background regardless of the controller theme.
+
+## Screen responsibilities
+
+### Live
+
+Microphone selector and level meter, locked source/target selectors while live, separate original and translated previews, Clear captions, stable tokenized OBS URL, Copy OBS URL, Open overlay, connection state, and a short Browser Source guide.
+
+### Appearance
+
+Sample-only shared-Canvas preview; local font import; caption/finalized typography; text/background colors and opacity; alignment and placement; width, offsets, padding, and radius; finalized segment count; line height; idle delay; fade duration; text shadow; and reset to defaults. Appearance edits remain available during translation.
+
+### Settings
+
+Project and organization credential configured states without secret read-back, Soniox balance and refresh metadata, loopback server address/port and health, caption cleanup behavior, and local privacy guarantees.
