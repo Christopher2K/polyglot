@@ -1,13 +1,16 @@
+import {
+  Badge,
+  Button,
+  Card,
+  IconButton,
+  ScreenContent,
+  SettingRow,
+  TextField,
+  Typography,
+} from "@app/components";
+import { switchTab } from "@app/routing";
+import { theme, useThemeColors } from "@app/styles/theme";
 import { View } from "nsh";
-import { Badge } from "../components/badge";
-import { Button, IconButton } from "../components/button";
-import { Card } from "../components/card";
-import { ScreenContent } from "../components/screen-content";
-import { SettingRow } from "../components/setting-row";
-import { TextField } from "../components/text-field";
-import { Typography } from "../components/typography";
-import { switchTab } from "../routing";
-import { theme, useThemeColors } from "../styles/theme";
 
 const privacyItems = [
   {

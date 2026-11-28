@@ -1,12 +1,11 @@
+import { Sidebar, Topbar } from "@app/components";
+import { LiveScreen } from "@app/features/live/live-screen";
+import { activeTab, type Tab } from "@app/routing";
+import { AppearanceScreen } from "@app/screens/appearance-screen";
+import { SettingsScreen } from "@app/screens/settings-screen";
+import { useThemeColors } from "@app/styles/theme";
 import { mount, View } from "nsh";
 import { Window } from "nsh/desktop";
-import { Sidebar } from "./components/sidebar";
-import { Topbar } from "./components/topbar";
-import { LiveScreen } from "./features/live/live-screen";
-import { activeTab, type Tab } from "./routing";
-import { AppearanceScreen } from "./screens/appearance-screen";
-import { SettingsScreen } from "./screens/settings-screen";
-import { useThemeColors } from "./styles/theme";
 
 const tabDetails: Record<Tab, { title: string; subtitle: string }> = {
   live: { title: "Live", subtitle: "Real-time translation" },

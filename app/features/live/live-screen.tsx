@@ -1,12 +1,12 @@
-import { View } from "nsh";
 import {
   Badge,
   Button,
   CaptionPreviewCard,
   ScreenContent,
   StreamOverlayCard,
-} from "../../components";
-import { theme } from "../../styles/theme";
+} from "@app/components";
+import { theme } from "@app/styles/theme";
+import { View } from "nsh";
 import { TranslationSessionCard } from "./components/translation-session-card";
 
 const originalPreview = {

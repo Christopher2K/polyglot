@@ -4,6 +4,11 @@
   "version": "1.0.0",
   "build": 1,
   "entry": "app/app.tsx",
+  "resolve": {
+    "alias": {
+      "@app": "./app/"
+    }
+  },
   "dependencies": {
     "polyglot-native": {
       "path": "ext/polyglot-native"

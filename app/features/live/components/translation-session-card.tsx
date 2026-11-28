@@ -1,7 +1,7 @@
+import { Badge, Icon, SelectField, Typography } from "@app/components";
+import { theme, useThemeColors } from "@app/styles/theme";
 import { View } from "nsh";
 import { Audio } from "polyglot-native";
-import { Badge, Icon, SelectField, Typography } from "../../../components";
-import { theme, useThemeColors } from "../../../styles/theme";
 import {
   AVAILABLE_LANGUAGES,
   type LanguageCode,

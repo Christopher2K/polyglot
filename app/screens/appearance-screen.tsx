@@ -1,15 +1,17 @@
+import {
+  AppearancePreviewCard,
+  Button,
+  Card,
+  ColorField,
+  ScreenContent,
+  SelectField,
+  SliderField,
+  StatusNote,
+  ToggleRow,
+} from "@app/components";
+import { theme } from "@app/styles/theme";
 import { View } from "nsh";
 import type { ViewProps } from "nsh/types";
-import { AppearancePreviewCard } from "../components/appearance-preview-card";
-import { Button } from "../components/button";
-import { Card } from "../components/card";
-import { ColorField } from "../components/color-field";
-import { ScreenContent } from "../components/screen-content";
-import { SelectField } from "../components/select-field";
-import { SliderField } from "../components/slider-field";
-import { StatusNote } from "../components/status-note";
-import { ToggleRow } from "../components/toggle-row";
-import { theme } from "../styles/theme";
 
 const fontFamilies = [
   { value: "jetbrains-mono", title: "JetBrains Mono" },

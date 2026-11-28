@@ -1,6 +1,6 @@
+import { Typography } from "@app/components";
+import { theme, useThemeColors } from "@app/styles/theme";
 import { View } from "nsh";
-import { Typography } from "../../../components";
-import { theme, useThemeColors } from "../../../styles/theme";
 
 const segments = Array.from({ length: 16 }, (_, index) => index);
 
