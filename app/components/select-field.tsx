@@ -5,6 +5,9 @@ import { theme, useThemeColors } from "../styles/theme";
 import { Icon } from "./icon";
 import { Typography } from "./typography";
 
+const maxVisibleItems = 5;
+const itemHeight = theme.spacing.xxxxl;
+
 /** Labeled select field properties. */
 export type SelectFieldProps = Omit<
   SelectProps,
@@ -42,21 +45,43 @@ export const SelectField = (props: SelectFieldProps) => {
             borderWidth: 1,
             borderStyle: "solid",
             borderColor: colors().borderStrong,
-            borderRadius: theme.radii[8],
+            borderRadius: theme.radii[10],
             backgroundColor: colors().surface,
+            padding: theme.spacing.xxs,
           },
           select.popupStyle,
         ]}
+        itemClass={`
+          focus:bg-[${colors().surfaceHover}]
+          selected:bg-[${colors().accentSoft}] selected:text-[${colors().accent}]!
+          selected:font-medium selected:focus:bg-[${colors().accentSoft}]
+          ${select.itemClass ?? ""}
+        `}
         itemStyle={[
           {
+            height: itemHeight,
+            flexShrink: 0,
             color: colors().ink,
             fontFamily: theme.typography.fontFamilies.sans,
             fontSize: theme.typography.fontSizes[13],
+            paddingHorizontal: theme.spacing.sm,
+            borderRadius: theme.radii[6],
+            paddingVertical: 14,
           },
           select.itemStyle,
         ]}
+        listStyle={[
+          { maxHeight: maxVisibleItems * itemHeight },
+          select.listStyle,
+        ]}
         trigger={
           <View
+            class={`
+              group/select-trigger
+              aria-expanded:bg-[${colors().surface}]!
+              aria-expanded:border-[${colors().accent}]!
+              aria-expanded:shadow-[0_0_0_3px_${colors().accentSoft}]!
+            `}
             style={{
               height: 40,
               minWidth: 0,
@@ -82,6 +107,7 @@ export const SelectField = (props: SelectFieldProps) => {
             <Icon
               name="caret-down"
               size={14}
+              class={`group-aria-expanded/select-trigger:tint-[${colors().accent}]!`}
               style={{ tintColor: colors().muted }}
             />
           </View>

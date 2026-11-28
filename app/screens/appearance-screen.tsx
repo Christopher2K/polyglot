@@ -11,14 +11,48 @@ import { StatusNote } from "../components/status-note";
 import { ToggleRow } from "../components/toggle-row";
 import { theme } from "../styles/theme";
 
-const fontFamilies = [{ value: "jetbrains-mono", title: "JetBrains Mono" }];
-const captionSizes = [{ value: "36", title: "36 px" }];
-const finalizedSizes = [{ value: "30", title: "30 px" }];
-const fontWeights = [{ value: "600", title: "Semibold" }];
-const alignments = [{ value: "center", title: "Center" }];
-const placements = [{ value: "bottom", title: "Bottom" }];
-const segmentCounts = [{ value: "2", title: "2 segments" }];
-const lineHeights = [{ value: "1.25", title: "1.25" }];
+const fontFamilies = [
+  { value: "jetbrains-mono", title: "JetBrains Mono" },
+  { value: "geist", title: "Geist" },
+  { value: "geist-mono", title: "Geist Mono" },
+  { value: "inter", title: "Inter" },
+  { value: "ibm-plex-mono", title: "IBM Plex Mono" },
+  { value: "fira-code", title: "Fira Code" },
+  { value: "roboto-mono", title: "Roboto Mono" },
+  { value: "open-sans", title: "Open Sans" },
+  { value: "lato", title: "Lato" },
+  { value: "manrope", title: "Manrope" },
+];
+const captionSizes = [24, 28, 30, 32, 34, 36, 40, 44, 48, 56, 64, 72].map(
+  (size) => ({ value: `${size}`, title: `${size} px` }),
+);
+const finalizedSizes = [20, 24, 26, 28, 30, 32, 36, 40, 44, 48].map((size) => ({
+  value: `${size}`,
+  title: `${size} px`,
+}));
+const fontWeights = [
+  { value: "400", title: "Regular" },
+  { value: "500", title: "Medium" },
+  { value: "600", title: "Semibold" },
+  { value: "700", title: "Bold" },
+];
+const alignments = [
+  { value: "left", title: "Left" },
+  { value: "center", title: "Center" },
+  { value: "right", title: "Right" },
+];
+const placements = [
+  { value: "top", title: "Top" },
+  { value: "center", title: "Center" },
+  { value: "bottom", title: "Bottom" },
+];
+const segmentCounts = [0, 1, 2, 3, 4, 5].map((count) => ({
+  value: `${count}`,
+  title: `${count} ${count === 1 ? "segment" : "segments"}`,
+}));
+const lineHeights = [1.1, 1.15, 1.2, 1.25, 1.3, 1.4, 1.5, 1.6, 1.75, 2].map(
+  (height) => ({ value: `${height}`, title: `${height}` }),
+);
 
 const FieldPair = (props: Pick<ViewProps, "children">) => (
   <View
