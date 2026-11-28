@@ -1,14 +1,14 @@
 /** Layout spacing in points, mirrored from the Polyglot Doop tokens. */
 export const spacing = {
-  4: 4,
-  8: 8,
-  12: 12,
-  16: 16,
-  20: 20,
-  24: 24,
-  32: 32,
-  40: 40,
-  48: 48,
+  xxs: 4,
+  xs: 8,
+  sm: 12,
+  md: 16,
+  lg: 20,
+  xl: 24,
+  xxl: 32,
+  xxxl: 40,
+  xxxxl: 48,
 } as const;
 
 /** Layout spacing token name. */

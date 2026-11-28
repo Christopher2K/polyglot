@@ -1,0 +1,51 @@
+import arrowSquareOutIcon from "@phosphor-icons/core/regular/arrow-square-out.svg";
+import broadcastIcon from "@phosphor-icons/core/regular/broadcast.svg";
+import gearSixIcon from "@phosphor-icons/core/regular/gear-six.svg";
+import microphoneIcon from "@phosphor-icons/core/regular/microphone.svg";
+import moonIcon from "@phosphor-icons/core/regular/moon.svg";
+import paletteIcon from "@phosphor-icons/core/regular/palette.svg";
+import sunIcon from "@phosphor-icons/core/regular/sun.svg";
+import translateIcon from "@phosphor-icons/core/regular/translate.svg";
+import xIcon from "@phosphor-icons/core/regular/x.svg";
+import { Image, split } from "nsh";
+import type { ImageProps, ImageStyle, StyleProp } from "nsh/types";
+
+/** Phosphor icons used by the Doop controller designs. */
+export const icons = {
+  "arrow-square-out": arrowSquareOutIcon,
+  broadcast: broadcastIcon,
+  "gear-six": gearSixIcon,
+  microphone: microphoneIcon,
+  moon: moonIcon,
+  palette: paletteIcon,
+  sun: sunIcon,
+  translate: translateIcon,
+  x: xIcon,
+} as const;
+
+/** Available Phosphor icon names. */
+export type IconName = keyof typeof icons;
+
+/** Icon component properties. */
+export type IconProps = Omit<ImageProps, "src" | "style"> & {
+  /** Phosphor icon to render. */
+  name: IconName;
+  /** Icon width and height in points; defaults to 20. */
+  size?: number;
+  /** Native image styles, applied after the icon size. */
+  style?: StyleProp<ImageStyle>;
+};
+
+/** Centralized renderer for the controller's Phosphor icons. */
+export const Icon = (props: IconProps) => {
+  const [icon, rest] = split(props, ["name", "size", "style"]);
+  const size = icon.size ?? 20;
+
+  return (
+    <Image
+      {...rest}
+      src={icons[icon.name]}
+      style={[{ width: size, height: size }, icon.style]}
+    />
+  );
+};

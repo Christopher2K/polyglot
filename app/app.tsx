@@ -1,8 +1,11 @@
-import { mount, signal, View } from "nsh";
+import { mount, View } from "nsh";
 import { Window } from "nsh/desktop";
-import { Typography } from "./components/typography";
+import { Sidebar } from "./components/sidebar";
+import { useThemeColors } from "./styles/theme";
 
 function App() {
+  const color = useThemeColors();
+
   return (
     <View
       style={{
@@ -11,13 +14,13 @@ function App() {
         paddingRight: "env(safe-area-inset-right)",
         paddingBottom: "env(safe-area-inset-bottom)",
         paddingLeft: "env(safe-area-inset-left)",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 16,
+        flexDirection: "row",
+        justifyItems: "flex-start",
+        alignItems: "flex-start",
+        backgroundColor: color().ground,
       }}
     >
-      <Typography>Hey boss</Typography>
-      <Typography>Hey boss</Typography>
+      <Sidebar />
     </View>
   );
 }

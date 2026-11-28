@@ -1,3 +1,4 @@
+import { colorScheme, computed } from "nsh";
 import { colors } from "./colors";
 import { radii } from "./radii";
 import { spacing } from "./spacing";
@@ -24,6 +25,8 @@ export const theme = {
     variants: typographyVariants,
   },
 } as const;
+
+export const useThemeColors = () => computed(() => theme.colors[colorScheme()]);
 
 /** Shared controller theme. */
 export type Theme = typeof theme;

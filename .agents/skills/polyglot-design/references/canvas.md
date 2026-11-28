@@ -10,6 +10,8 @@ Last verified: 2026-11-27
 - Desktop page: **Desktop controller** — `50GAyynCCQ:page1`
 - Component page: **Components** — `page-mwzk79rm`
 
+Spacing uses the named scale `--spacing-xxs` (4 px), `--spacing-xs` (8 px), `--spacing-sm` (12 px), `--spacing-md` (16 px), `--spacing-lg` (20 px), `--spacing-xl` (24 px), `--spacing-xxl` (32 px), `--spacing-xxxl` (40 px), and `--spacing-xxxxl` (48 px). The TypeScript mirror supports dot access such as `theme.spacing.md`.
+
 Design artifacts are hosted on Doop, not stored as frame HTML in this repository. `SPECIFICATION.md` remains the behavioral source of truth.
 
 ## Current screen matrix
@@ -18,7 +20,7 @@ All controller frames are 1440 × 960.
 
 | Screen | Dark frame ID | Light frame ID |
 | --- | --- | --- |
-| Live | `7dRHRfUo6h` | `FK-OijOOVR` |
+| Live | `AVDtojjvJe` | `FK-OijOOVR` |
 | Appearance | `OKV025iAsb` | `m7zQ5OWYMG` |
 | Settings | `RNZm2AmUkl` | `gdvVteRwAb` |
 
@@ -50,9 +52,9 @@ Key color roles include:
 - Text: `--color-ink`, `--color-muted`, `--color-faint`
 - Accent: `--color-accent`, `--color-accent-hover`, `--color-accent-soft`, `--color-on-accent`
 - State: `--color-live`, `--color-live-soft`, `--color-warning`, `--color-warning-soft`, `--color-danger`
-- OBS sample: `--color-caption-bg`, `--color-caption-text`
+- OBS sample: `--color-caption-bg`, `--color-caption-bg-base`, `--color-caption-text`
 
-Light is the default token theme; dark is named `dark`. The OBS caption sample keeps white caption text over its translucent dark background regardless of the controller theme.
+Light is the default token theme; dark is named `dark`. The OBS caption sample keeps white caption text over its translucent dark background regardless of the controller theme. Appearance color fields display token names, and `--color-caption-bg-base` represents the base background before the separate opacity setting.
 
 ## Screen responsibilities
 

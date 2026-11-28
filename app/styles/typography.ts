@@ -54,6 +54,7 @@ export type LineHeightName = keyof typeof lineHeights;
 export const letterSpacings = {
   display: -0.04,
   title: -0.02,
+  brand: -0.03,
   label: 0.08,
 } as const;
 
@@ -100,6 +101,15 @@ export const typographyVariants = {
       fontWeight: fontWeights.semibold,
       lineHeight: fontSizes[20] * lineHeights.tight,
       letterSpacing: fontSizes[20] * letterSpacings.title,
+    },
+  },
+  brandTitle: {
+    color: "ink",
+    style: {
+      fontFamily: fontFamilies.sans,
+      fontSize: fontSizes[20],
+      fontWeight: fontWeights.semibold,
+      letterSpacing: fontSizes[20] * letterSpacings.brand,
     },
   },
   pageTitle: {
