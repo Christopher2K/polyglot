@@ -1,5 +1,6 @@
 import { colorScheme, setColorScheme, View } from "nsh";
 import { Switch } from "nsh/base";
+import { activeTab, switchTab } from "../routing";
 import { theme, useThemeColors } from "../styles/theme";
 import { Icon } from "./icon";
 import { Logo } from "./logo";
@@ -56,9 +57,24 @@ export const Sidebar = () => {
             gap: theme.spacing.xxs,
           }}
         >
-          <SidebarItem icon="broadcast" label="Live" />
-          <SidebarItem icon="palette" label="Appearance" />
-          <SidebarItem icon="gear-six" label="Settings" />
+          <SidebarItem
+            icon="broadcast"
+            label="Live"
+            onPress={() => switchTab("live")}
+            active={activeTab() === "live"}
+          />
+          <SidebarItem
+            icon="palette"
+            label="Appearance"
+            onPress={() => switchTab("appearance")}
+            active={activeTab() === "appearance"}
+          />
+          <SidebarItem
+            icon="gear-six"
+            label="Settings"
+            onPress={() => switchTab("settings")}
+            active={activeTab() === "settings"}
+          />
         </View>
       </View>
 

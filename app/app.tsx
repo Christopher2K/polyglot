@@ -1,6 +1,8 @@
 import { mount, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { Sidebar } from "./components/sidebar";
+import { Typography } from "./components/typography";
+import { activeTab } from "./routing";
 import { useThemeColors } from "./styles/theme";
 
 function App() {
@@ -21,6 +23,22 @@ function App() {
       }}
     >
       <Sidebar />
+      <View
+        style={{
+          width: "100%",
+          height: "100%",
+        }}
+      >
+        <If when={activeTab() === "live"}>
+          <Typography>Live</Typography>
+        </If>
+        <If when={activeTab() === "appearance"}>
+          <Typography>Appearance</Typography>
+        </If>
+        <If when={activeTab() === "settings"}>
+          <Typography>Settings</Typography>
+        </If>
+      </View>
     </View>
   );
 }
