@@ -67,6 +67,8 @@ in
     pkgs.pkg-config
     pkgs.gtk4
     pkgs.webkitgtk_6_0
+    # cpal -> alsa-sys discovers libasound through pkg-config.
+    pkgs.alsa-lib
   ];
 
   languages.rust = {
