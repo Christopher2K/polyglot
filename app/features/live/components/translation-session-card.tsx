@@ -1,16 +1,27 @@
 import { View } from "nsh";
-import { theme, useThemeColors } from "../styles/theme";
-import { Badge } from "./badge";
-import { Icon } from "./icon";
+import { Audio } from "polyglot-native";
+import { Badge, Icon, SelectField, Typography } from "../../../components";
+import { theme, useThemeColors } from "../../../styles/theme";
+import {
+  AVAILABLE_LANGUAGES,
+  type LanguageCode,
+  LiveState,
+} from "../live-state";
 import { InputMeter } from "./input-meter";
-import { SelectField } from "./select-field";
-import { Typography } from "./typography";
 
-const microphones = [
-  { value: "system", title: "System default · Built-in Microphone" },
-];
-const sourceLanguages = [{ value: "fr", title: "French" }];
-const targetLanguages = [{ value: "en", title: "English" }];
+const microphones = Audio.getAudioDevices().map((device) => {
+  return {
+    value: device.id,
+    title: device.name,
+  };
+});
+
+const languages = Object.entries(AVAILABLE_LANGUAGES).map(([value, title]) => {
+  return {
+    value,
+    title,
+  };
+});
 
 /** Active-session microphone and language controls with static preview values. */
 export const TranslationSessionCard = () => {
@@ -94,22 +105,40 @@ export const TranslationSessionCard = () => {
           <SelectField
             label="Microphone"
             items={microphones}
-            value="system"
-            disabled
+            value={LiveState.selectedAudioInput()?.name}
+            onChange={({ value }) => {
+              if (value) {
+                const audioInput = Audio.getAudioDevices().find(
+                  (device) => device.id === value,
+                );
+
+                if (audioInput) {
+                  LiveState.updateAudioInput(audioInput);
+                }
+              }
+            }}
           />
           <InputMeter />
         </View>
         <SelectField
           label="Speak in"
-          items={sourceLanguages}
-          value="fr"
-          disabled
+          items={languages}
+          value={LiveState.inputLanguage()}
+          onChange={({ value }) => {
+            if (value) {
+              LiveState.updateInputLanguage(value as LanguageCode);
+            }
+          }}
         />
         <SelectField
           label="Viewers read in"
-          items={targetLanguages}
-          value="en"
-          disabled
+          items={languages}
+          value={LiveState.outputLanguage()}
+          onChange={({ value }) => {
+            if (value) {
+              LiveState.updateOutputLanguage(value as LanguageCode);
+            }
+          }}
         />
       </View>
     </View>

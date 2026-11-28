@@ -2,9 +2,9 @@ import { mount, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { Sidebar } from "./components/sidebar";
 import { Topbar } from "./components/topbar";
+import { LiveScreen } from "./features/live/live-screen";
 import { activeTab, type Tab } from "./routing";
 import { AppearanceScreen } from "./screens/appearance-screen";
-import { LiveScreen } from "./screens/live-screen";
 import { SettingsScreen } from "./screens/settings-screen";
 import { useThemeColors } from "./styles/theme";
 

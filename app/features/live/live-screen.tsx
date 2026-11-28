@@ -1,11 +1,13 @@
 import { View } from "nsh";
-import { Badge } from "../components/badge";
-import { Button } from "../components/button";
-import { CaptionPreviewCard } from "../components/caption-preview-card";
-import { ScreenContent } from "../components/screen-content";
-import { StreamOverlayCard } from "../components/stream-overlay-card";
-import { TranslationSessionCard } from "../components/translation-session-card";
-import { theme } from "../styles/theme";
+import {
+  Badge,
+  Button,
+  CaptionPreviewCard,
+  ScreenContent,
+  StreamOverlayCard,
+} from "../../components";
+import { theme } from "../../styles/theme";
+import { TranslationSessionCard } from "./components/translation-session-card";
 
 const originalPreview = {
   finalized: [

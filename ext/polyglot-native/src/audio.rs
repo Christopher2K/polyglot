@@ -14,12 +14,19 @@ const DEFAULT_INPUT_NODE: &str = "input_default";
 /// One capture device, as TSX sees it.
 #[class]
 pub struct InputDevice {
+    id: String,
     name: String,
     is_default: bool,
 }
 
 #[class]
 impl InputDevice {
+    /// The device's unique ID
+    #[getter]
+    pub fn id(&self) -> String {
+        self.id.clone()
+    }
+
     /// The device's name.
     #[getter]
     pub fn name(&self) -> String {
@@ -77,7 +84,11 @@ impl Audio {
                 } else {
                     label(&device)
                 };
-                InputDevice { name, is_default }
+                InputDevice {
+                    id: node,
+                    name,
+                    is_default,
+                }
             })
             .filter_map(|device| {
                 // Filter out unknown nodes / pipewire default stuff
