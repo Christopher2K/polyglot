@@ -59,6 +59,8 @@ let
 in
 {
   env.GSK_RENDERER = "cairo";
+  # pipewire-sys runs bindgen, which loads libclang at build time.
+  env.LIBCLANG_PATH = "${pkgs.llvmPackages.libclang.lib}/lib";
 
   packages = [
     pkgs.git
@@ -69,6 +71,9 @@ in
     pkgs.webkitgtk_6_0
     # cpal -> alsa-sys discovers libasound through pkg-config.
     pkgs.alsa-lib
+    # cpal's `pipewire` feature (the default host on Linux) discovers
+    # libpipewire-0.3 through pkg-config.
+    pkgs.pipewire
   ];
 
   languages.rust = {
