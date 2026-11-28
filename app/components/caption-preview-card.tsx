@@ -53,7 +53,7 @@ export const CaptionPreviewCard = (props: CaptionPreviewCardProps) => {
               style={{
                 width: 2,
                 height: 15,
-                marginLeft: 4,
+                marginLeft: theme.spacing.xxs,
                 verticalAlign: "middle",
                 borderRadius: 1,
                 backgroundColor: colors().accent,

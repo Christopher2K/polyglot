@@ -18,6 +18,7 @@ const lightColors = {
   warning: "#925B0B",
   warningSoft: "#FAF0DC",
   danger: "#B53535",
+  transparent: "transparent",
   captionBackground: "#0B0C0ECC",
   captionText: "#FFFFFF",
 } as const;
@@ -42,6 +43,7 @@ const darkColors = {
   warning: "#E8B85F",
   warningSoft: "#342B1B",
   danger: "#F17D7D",
+  transparent: "transparent",
   captionBackground: "#0B0C0ECC",
   captionText: "#FFFFFF",
 } as const satisfies Record<keyof typeof lightColors, string>;

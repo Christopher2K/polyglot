@@ -61,7 +61,7 @@ export const Button = (props: ButtonProps) => {
       case "danger":
         return colors().danger;
       case "ghost":
-        return "transparent";
+        return colors().transparent;
     }
   };
   const borderColor = () => {
@@ -73,7 +73,7 @@ export const Button = (props: ButtonProps) => {
       case "danger":
         return colors().danger;
       case "ghost":
-        return "transparent";
+        return colors().transparent;
     }
   };
   const foregroundColor = (): TypographyColorName => {
@@ -144,7 +144,12 @@ export const Button = (props: ButtonProps) => {
         <Typography
           color={foregroundColor()}
           weight="semibold"
-          style={{ fontSize: button.size === "sm" ? 12 : 13 }}
+          style={{
+            fontSize:
+              button.size === "sm"
+                ? theme.typography.fontSizes[12]
+                : theme.typography.fontSizes[13],
+          }}
         >
           {button.label}
         </Typography>

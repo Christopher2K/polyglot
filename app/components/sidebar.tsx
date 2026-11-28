@@ -173,7 +173,7 @@ export const Sidebar = () => {
             }}
             thumbClass={`
     shadow-sm transition-transform
-    bg-[${colors().surface}] checked:translate-x-[12px]
+    bg-[${colors().surface}] checked:translate-x-[${theme.spacing.sm}px]
   `}
           />
         </View>

@@ -43,7 +43,15 @@ const GuideStep = (props: GuideStepProps) => {
           {props.number}
         </Typography>
       </View>
-      <Typography variant="caption" style={{ lineHeight: 15, flex: 1 }}>
+      <Typography
+        variant="caption"
+        style={{
+          lineHeight:
+            theme.typography.fontSizes[11] *
+            theme.typography.lineHeights.compact,
+          flex: 1,
+        }}
+      >
         {props.children}
       </Typography>
     </View>
