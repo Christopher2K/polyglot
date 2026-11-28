@@ -77,7 +77,14 @@ impl Audio {
                 } else {
                     label(&device)
                 };
-                Instance::new(InputDevice { name, is_default })
+                InputDevice { name, is_default }
+            })
+            .filter_map(|device| {
+                // Filter out unknown nodes / pipewire default stuff
+                if device.name == "unknown" || device.name.starts_with("default") {
+                    return None;
+                }
+                Some(Instance::new(device))
             })
             .collect())
     }
