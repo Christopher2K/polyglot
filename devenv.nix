@@ -58,6 +58,8 @@ let
   };
 in
 {
+  env.GSK_RENDERER = "cairo";
+
   packages = [
     pkgs.git
     nsh

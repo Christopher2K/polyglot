@@ -1,9 +1,17 @@
 import { mount, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { Sidebar } from "./components/sidebar";
+import { Topbar } from "./components/topbar";
 import { Typography } from "./components/typography";
-import { activeTab } from "./routing";
+import { activeTab, type Tab } from "./routing";
+import { LiveScreen } from "./screens/live-screen";
 import { useThemeColors } from "./styles/theme";
+
+const tabDetails: Record<Tab, { title: string; subtitle: string }> = {
+  live: { title: "Live", subtitle: "Real-time translation" },
+  appearance: { title: "Appearance", subtitle: "Caption appearance" },
+  settings: { title: "Settings", subtitle: "Credentials and local server" },
+};
 
 function App() {
   const color = useThemeColors();
@@ -25,12 +33,17 @@ function App() {
       <Sidebar />
       <View
         style={{
-          width: "100%",
+          flex: 1,
+          minWidth: 0,
           height: "100%",
         }}
       >
+        <Topbar
+          title={tabDetails[activeTab()].title}
+          subtitle={tabDetails[activeTab()].subtitle}
+        />
         <If when={activeTab() === "live"}>
-          <Typography>Live</Typography>
+          <LiveScreen />
         </If>
         <If when={activeTab() === "appearance"}>
           <Typography>Appearance</Typography>

@@ -1,5 +1,6 @@
 import arrowSquareOutIcon from "@phosphor-icons/core/regular/arrow-square-out.svg";
 import broadcastIcon from "@phosphor-icons/core/regular/broadcast.svg";
+import caretDownIcon from "@phosphor-icons/core/regular/caret-down.svg";
 import gearSixIcon from "@phosphor-icons/core/regular/gear-six.svg";
 import microphoneIcon from "@phosphor-icons/core/regular/microphone.svg";
 import moonIcon from "@phosphor-icons/core/regular/moon.svg";
@@ -14,6 +15,7 @@ import type { ImageProps, ImageStyle, StyleProp } from "nsh/types";
 export const icons = {
   "arrow-square-out": arrowSquareOutIcon,
   broadcast: broadcastIcon,
+  "caret-down": caretDownIcon,
   "gear-six": gearSixIcon,
   microphone: microphoneIcon,
   moon: moonIcon,

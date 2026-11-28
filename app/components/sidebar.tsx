@@ -81,51 +81,102 @@ export const Sidebar = () => {
       <View
         style={{
           flex: 1,
-          flexDirection: "row",
-          justifyContent: "space-between",
-          alignItems: "flex-end",
+          justifyContent: "flex-end",
         }}
       >
         <View
           style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "center",
             gap: theme.spacing.xs,
+            marginBottom: theme.spacing.lg,
+            padding: theme.spacing.sm,
+            borderWidth: 1,
+            borderStyle: "solid",
+            borderColor: colors().border,
+            borderRadius: theme.radii[8],
+            backgroundColor: colors().surface,
           }}
         >
-          <Icon name="sun" style={{ tintColor: colors().muted }} />
-          <Typography color="muted">Dark theme</Typography>
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: theme.spacing.xs,
+            }}
+          >
+            <View
+              style={{
+                width: 6,
+                height: 6,
+                borderRadius: theme.radii.pill,
+                backgroundColor: colors().live,
+              }}
+            />
+            <Typography variant="itemTitle">Local by design</Typography>
+          </View>
+          <Typography variant="caption">
+            No cloud. No transcript history.
+          </Typography>
         </View>
 
-        <Switch
-          accessibilityLabel="Dark theme"
+        <View
           style={{
-            display: "flex",
             flexDirection: "row",
-            justifyItems: "center",
+            alignItems: "center",
+            justifyContent: "space-between",
+            paddingTop: theme.spacing.md,
+            borderTopWidth: 1,
+            borderStyle: "solid",
+            borderColor: colors().border,
           }}
-          checked={colorScheme() === "dark"}
-          onChange={({ checked }) => setColorScheme(checked ? "dark" : "light")}
-          trackStyle={{
-            width: 32,
-            borderRadius: theme.radii.pill,
-            padding: theme.spacing.xxs,
-          }}
-          trackClass={`
+        >
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: theme.spacing.xs,
+            }}
+          >
+            <Icon
+              name={colorScheme() === "dark" ? "sun" : "moon"}
+              style={{ tintColor: colors().muted }}
+            />
+            <Typography color="muted">
+              {colorScheme() === "dark" ? "Dark theme" : "Light theme"}
+            </Typography>
+          </View>
+
+          <Switch
+            accessibilityLabel="Dark theme"
+            style={{
+              display: "flex",
+              flexDirection: "row",
+              justifyItems: "center",
+            }}
+            checked={colorScheme() === "dark"}
+            onChange={({ checked }) =>
+              setColorScheme(checked ? "dark" : "light")
+            }
+            trackStyle={{
+              width: 32,
+              borderRadius: theme.radii.pill,
+              padding: theme.spacing.xxs,
+            }}
+            trackClass={`
     transition-colors
     bg-[${colors().surfaceHover}] checked:bg-[${colors().accent}]
   `}
-          thumbStyle={{
-            height: 12,
-            width: 12,
-            borderRadius: theme.radii.pill,
-          }}
-          thumbClass={`
+            thumbStyle={{
+              height: 12,
+              width: 12,
+              borderRadius: theme.radii.pill,
+            }}
+            thumbClass={`
     shadow-sm transition-transform
     bg-[${colors().surface}] checked:translate-x-[12px]
   `}
-        />
+          />
+        </View>
       </View>
     </View>
   );
