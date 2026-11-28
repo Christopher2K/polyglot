@@ -117,16 +117,8 @@ export const AppearanceScreen = () => (
             />
           </FieldPair>
           <FieldPair>
-            <ColorField
-              label="Text color"
-              color="captionText"
-              value="--color-caption-text"
-            />
-            <ColorField
-              label="Background"
-              color="captionBackgroundBase"
-              value="--color-caption-bg-base"
-            />
+            <ColorField label="Text color" initialValue="#FFFFFF" />
+            <ColorField label="Background" initialValue="#000000" />
           </FieldPair>
         </ControlStack>
       </Card>
