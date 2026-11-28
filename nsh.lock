@@ -2,10 +2,10 @@
   "version": 2,
   "packages": [
     {
-      "name": "polyglot-v2-native",
+      "name": "polyglot-native",
       "version": "0.1.0",
-      "path": "ext/polyglot-v2-native",
-      "module": "polyglot-v2-native"
+      "path": "ext/polyglot-native",
+      "module": "polyglot-native"
     }
   ]
 }

@@ -1,10 +1,10 @@
-# Polyglot v2
+# Polyglot
 
 ## Current shape and sources of truth
 
-- This is an early **NSH 0.7.2 mixed TSX + Rust scaffold**, not React, Electron, or a DOM app. `nsh.json` points to `app/app.tsx`; the local native module is `ext/polyglot-v2-native` (a standalone Cargo workspace).
+- This is an early **NSH 0.7.2 mixed TSX + Rust scaffold**, not React, Electron, or a DOM app. `nsh.json` points to `app/app.tsx`; the local native module is `ext/polyglot-native` (a standalone Cargo workspace).
 - The current Live, Appearance, and Settings screens use hard-coded sample data; provider, persistence, and other backend behavior remain unimplemented. The Rust crate still contains scaffold examples (`Badge`, `Format`, `Counter`). Do not mistake planned behavior in the specification for implemented functionality.
-- `SPECIFICATION.md` defines target product behavior. Its references to `src/`, `App.tsx`, `ext/polyglot-native`, and `web/` describe the planned layout and are stale relative to the current `app/` and `ext/polyglot-v2-native` paths; those planned directories do not all exist yet.
+- `SPECIFICATION.md` defines target product behavior. Its references to `src/`, `App.tsx`, `ext/polyglot-native`, and `web/` describe the planned layout and are stale relative to the current `app/` and `ext/polyglot-native` paths; those planned directories do not all exist yet.
 - `DESIGN.md` and the current Doop canvas govern visuals. Load the repo's `polyglot-nsh` skill for controller TSX work and `polyglot-design` before inspecting or changing Doop designs; their detailed conventions are not repeated here.
 
 ## Setup and verification
@@ -23,9 +23,9 @@ bunx biome check .      # non-mutating Biome lint/format/assist check
 - For focused native verification, use the real manifest path:
 
   ```sh
-  cargo test --manifest-path ext/polyglot-v2-native/Cargo.toml
-  cargo fmt --manifest-path ext/polyglot-v2-native/Cargo.toml -- --check
-  cargo clippy --manifest-path ext/polyglot-v2-native/Cargo.toml --all-targets -- -D warnings
+  cargo test --manifest-path ext/polyglot-native/Cargo.toml
+  cargo fmt --manifest-path ext/polyglot-native/Cargo.toml -- --check
+  cargo clippy --manifest-path ext/polyglot-native/Cargo.toml --all-targets -- -D warnings
   ```
 
   Baseline caveat: the Clippy command currently fails on the scaffold's `Counter::new` (`clippy::new_without_default`); this is pre-existing, not necessarily caused by your change.
@@ -36,7 +36,7 @@ bunx biome check .      # non-mutating Biome lint/format/assist check
 - NSH component bodies run once; updates come from signals and fine-grained JSX bindings, not React-style rerenders. Do not destructure changing props or snapshot `useThemeColors()` into a body local. Wrapper components use reactive `split`, forward `rest`, and place caller styles last; follow `app/components/typography.tsx` and `button.tsx`.
 - Use native `nsh` / `nsh/base` components, not React or DOM APIs. Use the shared components and centralized Phosphor registry in `app/components/icon.tsx` rather than introducing parallel controls or icon families.
 - `app/styles/` mirrors Doop's controller tokens and is separate from both NSH's native token theme and Rust's `nsh_base::theme()`. Call `colors()` inside reactive bindings, provide color roles in both palettes, and do not expect classes such as `bg-accent` or `text-muted` to use the Polyglot mirror.
-- Never edit generated `.nsh/` or `app/.nsh/` files, including their tsconfigs and native declarations. Put TypeScript overrides in `app/tsconfig.json`; NSH generates `polyglot-v2-native` declarations from the Rust exports registered in `src/lib.rs`.
+- Never edit generated `.nsh/` or `app/.nsh/` files, including their tsconfigs and native declarations. Put TypeScript overrides in `app/tsconfig.json`; NSH generates `polyglot-native` declarations from the Rust exports registered in `src/lib.rs`.
 
 ## Product boundaries that must survive implementation
 
