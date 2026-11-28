@@ -38,6 +38,7 @@ export const Typography = (props: TypographyProps) => {
   return (
     <Text
       {...rest}
+      allowFontScaling={rest.allowFontScaling ?? false}
       style={[
         typographyVariants[typography.variant ?? "body"].style,
         {

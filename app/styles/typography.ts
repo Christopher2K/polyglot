@@ -1,10 +1,12 @@
 import type { TextStyle } from "nsh/types";
+import geistFont from "../assets/Geist.ttf";
+import jetBrainsMonoFont from "../assets/JetBrainsMono.ttf";
 import type { ColorName } from "./colors";
 
-/** Controller and caption font families. */
+/** Locally bundled controller and caption font families. */
 export const fontFamilies = {
-  sans: "Geist",
-  mono: "JetBrains Mono",
+  sans: geistFont,
+  mono: jetBrainsMonoFont,
 } as const;
 
 /** Font family token name. */

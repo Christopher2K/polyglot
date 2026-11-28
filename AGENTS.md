@@ -3,7 +3,7 @@
 ## Current shape and sources of truth
 
 - This is an early **NSH 0.7.2 mixed TSX + Rust scaffold**, not React, Electron, or a DOM app. `nsh.json` points to `app/app.tsx`; the local native module is `ext/polyglot-v2-native` (a standalone Cargo workspace).
-- The current Live screen uses hard-coded sample data; Appearance and Settings are placeholders. The Rust crate still contains scaffold examples (`Badge`, `Format`, `Counter`). Do not mistake planned behavior in the specification for implemented functionality.
+- The current Live, Appearance, and Settings screens use hard-coded sample data; provider, persistence, and other backend behavior remain unimplemented. The Rust crate still contains scaffold examples (`Badge`, `Format`, `Counter`). Do not mistake planned behavior in the specification for implemented functionality.
 - `SPECIFICATION.md` defines target product behavior. Its references to `src/`, `App.tsx`, `ext/polyglot-native`, and `web/` describe the planned layout and are stale relative to the current `app/` and `ext/polyglot-v2-native` paths; those planned directories do not all exist yet.
 - `DESIGN.md` and the current Doop canvas govern visuals. Load the repo's `polyglot-nsh` skill for controller TSX work and `polyglot-design` before inspecting or changing Doop designs; their detailed conventions are not repeated here.
 

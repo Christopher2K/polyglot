@@ -2,10 +2,10 @@ import { mount, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { Sidebar } from "./components/sidebar";
 import { Topbar } from "./components/topbar";
-import { Typography } from "./components/typography";
 import { activeTab, type Tab } from "./routing";
 import { AppearanceScreen } from "./screens/appearance-screen";
 import { LiveScreen } from "./screens/live-screen";
+import { SettingsScreen } from "./screens/settings-screen";
 import { useThemeColors } from "./styles/theme";
 
 const tabDetails: Record<Tab, { title: string; subtitle: string }> = {
@@ -14,7 +14,7 @@ const tabDetails: Record<Tab, { title: string; subtitle: string }> = {
     title: "Appearance",
     subtitle: "Caption style & overlay behavior",
   },
-  settings: { title: "Settings", subtitle: "Credentials and local server" },
+  settings: { title: "Settings", subtitle: "Provider, local server & privacy" },
 };
 
 function App() {
@@ -53,7 +53,7 @@ function App() {
           <AppearanceScreen />
         </If>
         <If when={activeTab() === "settings"}>
-          <Typography>Settings</Typography>
+          <SettingsScreen />
         </If>
       </View>
     </View>

@@ -47,7 +47,8 @@ export const Card = (props: CardProps) => {
     >
       <View
         style={{
-          minHeight: 77,
+          height: 77,
+          flexShrink: 0,
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "space-between",
@@ -60,9 +61,13 @@ export const Card = (props: CardProps) => {
         }}
       >
         <View style={{ flexShrink: 1, gap: theme.spacing.xxs }}>
-          <Typography variant="sectionTitle">{card.title}</Typography>
+          <Typography variant="sectionTitle" style={{ numberOfLines: 1 }}>
+            {card.title}
+          </Typography>
           {card.description && (
-            <Typography variant="description">{card.description}</Typography>
+            <Typography variant="description" style={{ numberOfLines: 1 }}>
+              {card.description}
+            </Typography>
           )}
         </View>
         {card.actions}
