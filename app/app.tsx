@@ -6,6 +6,7 @@ import { activeTab, type Tab } from "@app/routing";
 import { useThemeColors } from "@app/styles/theme";
 import { mount, View } from "nsh";
 import { Window } from "nsh/desktop";
+import { Balance } from "polyglot-native";
 
 const tabDetails: Record<Tab, { title: string; subtitle: string }> = {
   live: { title: "Live", subtitle: "Real-time translation" },
@@ -18,6 +19,9 @@ const tabDetails: Record<Tab, { title: string; subtitle: string }> = {
 
 function App() {
   const color = useThemeColors();
+  void Balance.start().catch(() => {
+    // A platform without the native module simply keeps the balance empty.
+  });
 
   return (
     <View

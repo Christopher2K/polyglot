@@ -8,12 +8,13 @@ import {
 import { theme, useThemeColors } from "@app/styles/theme";
 import { signal, split, View } from "nsh";
 import { Dialog } from "nsh/base";
-import {
-  type CredentialFailure,
-  type CredentialKind,
-  type CredentialStorage,
-  validateCredential,
-} from "../credentials";
+import type {
+  CredentialKind,
+  CredentialOutcome,
+  CredentialResult,
+} from "polyglot-native";
+import type { CredentialStorage } from "../credentials";
+import { validateCredential } from "../credentials";
 
 /** Credential editor dialog properties. */
 export type CredentialDialogProps = {
@@ -23,20 +24,24 @@ export type CredentialDialogProps = {
   configured: boolean;
   /** Whether the OS credential store is available. */
   storage: CredentialStorage;
-  /** Closes the dialog and discards the typed key. */
+  /** Closes the dialog and cancels any save still running. */
   onClose: () => void;
-  /** Verifies the key without retaining it in controller state. */
-  onVerify: (key: string) => Promise<CredentialFailure | null>;
-  /** Commits the verified key and updates the row. */
-  onSaved: () => void;
+  /** Verifies and stores the key through the native bridge. */
+  onSave: (
+    kind: CredentialKind,
+    key: string,
+    sessionOnly: boolean,
+  ) => Promise<CredentialResult>;
+  /** Reports every native result so the screen can update its status. */
+  onResult: (result: CredentialResult) => void;
 };
 
-/** Returns the user-facing copy for a verification failure. */
+/** Returns the user-facing copy for a failed save. */
 const failureMessage = (
   kind: CredentialKind,
-  failure: CredentialFailure,
+  outcome: CredentialOutcome,
 ): string => {
-  switch (failure) {
+  switch (outcome) {
     case "invalid":
       return kind === "project"
         ? "Soniox rejected this key. Check that it is complete and from the right project."
@@ -45,8 +50,22 @@ const failureMessage = (
       return kind === "project"
         ? "This key is missing the real-time transcription permission."
         : "This key can't read organization balance. Use a key with read access.";
+    case "rateLimited":
+      return "Soniox is rate-limiting checks. The key wasn't saved. Try again in a moment.";
     case "network":
       return "Couldn't reach Soniox. The key wasn't saved. Try again.";
+    case "timeout":
+      return "Soniox didn't respond. The key wasn't saved. Try again.";
+    case "server":
+      return "Soniox is unavailable. The key wasn't saved. Try again.";
+    case "billing":
+      return "Soniox reported a billing problem. Check the organization balance and try again.";
+    case "storageUnavailable":
+      return "Secure storage is unavailable. Try again, or use this key for this session.";
+    case "storageFailed":
+      return "Secure storage couldn't save this key. Try again.";
+    default:
+      return "The key wasn't saved. Try again.";
   }
 };
 
@@ -57,8 +76,8 @@ export const CredentialDialog = (props: CredentialDialogProps) => {
     "configured",
     "storage",
     "onClose",
-    "onVerify",
-    "onSaved",
+    "onSave",
+    "onResult",
   ]);
   const colors = useThemeColors();
   const error = signal("");
@@ -68,6 +87,7 @@ export const CredentialDialog = (props: CredentialDialogProps) => {
   let attempt = 0;
 
   const organizer = () => dialog.kind === "organization";
+  const sessionOnly = () => dialog.storage !== "secure";
   const title = () =>
     `${dialog.configured ? "Replace" : "Add"} ${organizer() ? "organization" : "project"} API key`;
   const description = () =>
@@ -81,6 +101,16 @@ export const CredentialDialog = (props: CredentialDialogProps) => {
     organizer()
       ? "Begins with snx_org_ and needs read access."
       : "From your Soniox project settings.";
+  const notice = () => {
+    switch (dialog.storage) {
+      case "secure":
+        return "Encrypted by your operating system's keychain. Polyglot can't show it again.";
+      case "locked":
+        return "Secure storage is locked. This key is kept in memory only until Polyglot quits.";
+      case "unavailable":
+        return "Secure storage is unavailable. This key is kept in memory only until Polyglot quits.";
+    }
+  };
 
   const close = () => {
     attempt += 1;
@@ -112,25 +142,40 @@ export const CredentialDialog = (props: CredentialDialogProps) => {
     const current = ++attempt;
 
     void dialog
-      .onVerify(result.key)
-      .then((failure) => {
+      .onSave(dialog.kind, result.key, sessionOnly())
+      .then((saved) => {
+        dialog.onResult(saved);
+
+        if (saved.outcome === "cancelled") {
+          if (current === attempt) {
+            dialog.onClose();
+          }
+          return;
+        }
+
+        if (
+          saved.outcome === "verified" ||
+          saved.outcome === "configured" ||
+          saved.outcome === "session"
+        ) {
+          if (current === attempt) {
+            dialog.onClose();
+          }
+          return;
+        }
+
         if (current !== attempt) {
           return;
         }
         checking.set(false);
-        if (failure) {
-          error.set(failureMessage(dialog.kind, failure));
-          return;
-        }
-        draft = "";
-        dialog.onSaved();
+        error.set(failureMessage(dialog.kind, saved.outcome));
       })
       .catch(() => {
         if (current !== attempt) {
           return;
         }
         checking.set(false);
-        error.set("Couldn't check the key. Try again.");
+        error.set("Couldn't save the key. Try again.");
       });
   };
 
@@ -200,36 +245,27 @@ export const CredentialDialog = (props: CredentialDialogProps) => {
             paddingHorizontal: theme.spacing.sm,
             borderWidth: 1,
             borderStyle: "solid",
-            borderColor:
-              dialog.storage === "locked"
-                ? colors().transparent
-                : colors().border,
+            borderColor: sessionOnly() ? colors().transparent : colors().border,
             borderRadius: theme.radii[8],
-            backgroundColor:
-              dialog.storage === "locked"
-                ? colors().warningSoft
-                : colors().surfaceSubtle,
+            backgroundColor: sessionOnly()
+              ? colors().warningSoft
+              : colors().surfaceSubtle,
           }}
         >
           <Icon
-            name={
-              dialog.storage === "locked" ? "warning-circle" : "lock-simple"
-            }
+            name={sessionOnly() ? "warning-circle" : "lock-simple"}
             size={16}
             style={{
               marginTop: 1,
-              tintColor:
-                dialog.storage === "locked" ? colors().warning : colors().muted,
+              tintColor: sessionOnly() ? colors().warning : colors().muted,
             }}
           />
           <Typography
             variant="caption"
-            color={dialog.storage === "locked" ? "warning" : "muted"}
+            color={sessionOnly() ? "warning" : "muted"}
             style={{ flex: 1 }}
           >
-            {dialog.storage === "locked"
-              ? "Secure storage is locked. This key is kept in memory only until Polyglot quits."
-              : "Encrypted by your operating system's keychain. Polyglot can't show it again."}
+            {notice()}
           </Typography>
         </View>
 
@@ -261,7 +297,7 @@ export const CredentialDialog = (props: CredentialDialogProps) => {
           label={
             checking()
               ? "Checking key…"
-              : dialog.storage === "locked"
+              : sessionOnly()
                 ? "Use for this session"
                 : "Save key"
           }

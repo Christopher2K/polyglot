@@ -1,5 +1,6 @@
 import {
   Badge,
+  type BadgeTone,
   Button,
   Card,
   IconButton,
@@ -10,15 +11,19 @@ import {
 } from "@app/components";
 import { switchTab } from "@app/routing";
 import { theme, useThemeColors } from "@app/styles/theme";
-import { signal, View } from "nsh";
+import { effect, signal, View } from "nsh";
+import {
+  Balance,
+  type BalanceOutcome,
+  type BalanceState,
+  type CredentialKind,
+  type CredentialResult,
+  type CredentialStatus,
+  Credentials,
+} from "polyglot-native";
 import { CredentialDialog } from "./components/credential-dialog";
 import { CredentialRow } from "./components/credential-row";
-import type {
-  CredentialFailure,
-  CredentialKind,
-  CredentialState,
-  CredentialStorage,
-} from "./credentials";
+import type { CredentialRowState, CredentialStorage } from "./credentials";
 
 const privacyItems = [
   {
@@ -43,47 +48,171 @@ type CredentialEditor = {
   configured: boolean;
 };
 
-/** Sample credential state until the Rust secret bridge is wired. */
-const projectCredential = signal<CredentialState>("verified");
-const organizationCredential = signal<CredentialState>("verified");
-const credentialStorage = signal<CredentialStorage>("secure");
+const unavailableStatus: CredentialStatus = {
+  storage: "unavailable",
+  project: "missing",
+  organization: "missing",
+  projectVerified: false,
+  organizationVerified: false,
+};
 
-/** Signal holding one credential's row state. */
-const credentialState = (kind: CredentialKind) =>
-  kind === "project" ? projectCredential : organizationCredential;
-
-/** Sample verification until the native credential bridge can check keys. */
-const verifyCredential = (key: string): Promise<CredentialFailure | null> =>
-  new Promise((resolve) => {
-    setTimeout(() => {
-      resolve(key.length < 24 ? "invalid" : null);
-    }, 650);
-  });
-
-/** Static Settings controller populated with representative mock values. */
+/** Settings controller backed by the native credential and balance modules. */
 export const SettingsScreen = () => {
   const colors = useThemeColors();
+  const credentialStatus = signal<CredentialStatus | null>(null);
+  const balance = signal<BalanceState | null>(null);
+  const balanceRefreshing = signal(false);
+  const removeError = signal("");
   const editor = signal<CredentialEditor | null>(null);
   const removing = signal<CredentialKind | null>(null);
 
-  /** Opens the editor for one credential and clears any removal prompt. */
-  const openEditor = (kind: CredentialKind) => {
-    editor.set({
-      kind,
-      configured: credentialState(kind)() !== "missing",
-    });
-    removing.set(null);
+  effect(() => {
+    let active = true;
+
+    void Credentials.getStatus()
+      .then((status) => {
+        if (active) {
+          credentialStatus.set(status);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          credentialStatus.set(unavailableStatus);
+        }
+      });
+
+    try {
+      balance.set(Balance.getState());
+    } catch {
+      balance.set(null);
+    }
+
+    const timer = setInterval(() => {
+      if (!active) {
+        return;
+      }
+      try {
+        balance.set(Balance.getState());
+      } catch {
+        // The native module can disappear only during shutdown.
+      }
+    }, 15_000);
+
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  });
+
+  const rowState = (kind: CredentialKind): CredentialRowState => {
+    const status = credentialStatus();
+    if (!status) {
+      return "checking";
+    }
+    const presence = kind === "project" ? status.project : status.organization;
+    const verified =
+      kind === "project" ? status.projectVerified : status.organizationVerified;
+
+    switch (presence) {
+      case "missing":
+        return "missing";
+      case "session":
+        return "session";
+      case "keychain":
+        return verified ? "verified" : "configured";
+      case "unknown":
+        return status.storage === "locked" ? "locked" : "unavailable";
+    }
   };
 
-  const handleSaved = () => {
-    const current = editor();
-    if (!current) {
+  const storage = (): CredentialStorage => {
+    const status = credentialStatus();
+    if (!status) {
+      return "unavailable";
+    }
+    switch (status.storage) {
+      case "available":
+        return "secure";
+      case "locked":
+        return "locked";
+      case "unavailable":
+      case "unsupported":
+        return "unavailable";
+    }
+  };
+
+  const storageBadge = (): { label: string; tone: BadgeTone } => {
+    if (!credentialStatus()) {
+      return { label: "Checking storage", tone: "neutral" };
+    }
+    switch (storage()) {
+      case "secure":
+        return { label: "Secure storage", tone: "live" };
+      case "locked":
+        return { label: "Storage locked", tone: "warning" };
+      case "unavailable":
+        return { label: "Storage unavailable", tone: "warning" };
+    }
+  };
+
+  const storageNote = () => {
+    if (!credentialStatus()) {
+      return "Checking secure storage…";
+    }
+    switch (storage()) {
+      case "secure":
+        return "Secret Service is unlocked. Keys never cross into controller state, settings files, URLs, logs, or overlay payloads.";
+      case "locked":
+        return "Secret Service is locked. Keys entered now are kept in memory only and are gone when Polyglot quits. Unlock it, then reopen Settings to save to the keychain.";
+      case "unavailable":
+        return "Secure storage is unavailable. Keys entered now are kept in memory only and are gone when Polyglot quits.";
+    }
+  };
+
+  const openEditor = (kind: CredentialKind) => {
+    const status = credentialStatus();
+    if (!status) {
       return;
     }
-    credentialState(current.kind).set(
-      credentialStorage() === "secure" ? "verified" : "session",
-    );
+    const presence = kind === "project" ? status.project : status.organization;
+    editor.set({
+      kind,
+      configured: presence === "keychain" || presence === "session",
+    });
+    removing.set(null);
+    removeError.set("");
+  };
+
+  const closeEditor = () => {
+    const current = editor();
+    if (current) {
+      void Credentials.cancel(current.kind);
+    }
     editor.set(null);
+  };
+
+  const applyResult = (result: CredentialResult) => {
+    credentialStatus.set(result.status);
+    if (result.balance != null) {
+      balance.set(result.balance);
+    }
+  };
+
+  const saveCredential = (
+    kind: CredentialKind,
+    key: string,
+    sessionOnly: boolean,
+  ) => Credentials.save(kind, key, sessionOnly);
+
+  const removalMessage = (outcome: CredentialResult["outcome"]) => {
+    switch (outcome) {
+      case "storageUnavailable":
+        return "Secure storage is locked. Unlock it and try again.";
+      case "storageFailed":
+        return "Secure storage couldn't remove the key. Try again.";
+      default:
+        return "Couldn't remove the key. Try again.";
+    }
   };
 
   const confirmRemoval = () => {
@@ -91,30 +220,143 @@ export const SettingsScreen = () => {
     if (!kind) {
       return;
     }
-    credentialState(kind).set("missing");
-    removing.set(null);
+    removeError.set("");
+    void Credentials.remove(kind)
+      .then((result) => {
+        credentialStatus.set(result.status);
+        if (result.balance != null) {
+          balance.set(result.balance);
+        }
+        if (result.outcome === "removed") {
+          removing.set(null);
+        } else {
+          removeError.set(removalMessage(result.outcome));
+        }
+      })
+      .catch(() => {
+        removeError.set("Couldn't remove the key. Try again.");
+      });
+  };
+
+  const refreshBalance = () => {
+    if (balanceRefreshing()) {
+      return;
+    }
+    balanceRefreshing.set(true);
+    void Balance.refresh()
+      .then((result) => {
+        balance.set(result.state);
+        balanceRefreshing.set(false);
+      })
+      .catch(() => {
+        balanceRefreshing.set(false);
+      });
   };
 
   const projectDescription = () => {
-    switch (projectCredential()) {
+    switch (rowState("project")) {
+      case "checking":
+        return "Checking Soniox credentials";
       case "missing":
-        return "Required for real-time transcription and translation";
+        return "Required for real-time translation";
+      case "locked":
+        return "Secure storage is locked";
+      case "unavailable":
+        return "Secure storage is unavailable";
       case "session":
-        return "Saved this session · required for real-time translation";
-      default:
+        return "Saved this session · real-time access checked at Start";
+      case "configured":
+        return "Saved · real-time access checked at Start";
+      case "verified":
         return "Project key · required for real-time translation";
     }
   };
 
   const organizationDescription = () => {
-    switch (organizationCredential()) {
+    switch (rowState("organization")) {
+      case "checking":
+        return "Checking Soniox credentials";
       case "missing":
         return "Optional · only needed for balance display";
+      case "locked":
+        return "Secure storage is locked";
+      case "unavailable":
+        return "Secure storage is unavailable";
       case "session":
         return "Saved this session · read-only balance access";
-      default:
+      case "configured":
+        return "Saved · read-only balance access";
+      case "verified":
         return "Organization key · read-only balance access";
     }
+  };
+
+  const formatUpdated = (milliseconds: number | null | undefined) => {
+    if (milliseconds == null) {
+      return "Not yet";
+    }
+    const date = new Date(milliseconds);
+    const pad = (value: number) => String(value).padStart(2, "0");
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  };
+
+  const balanceErrorLabel = (outcome: BalanceOutcome) => {
+    switch (outcome) {
+      case "missingKey":
+        return "No organization key";
+      case "storageLocked":
+        return "secure storage is locked";
+      case "storageUnavailable":
+        return "secure storage is unavailable";
+      case "invalid":
+        return "Soniox rejected the organization key";
+      case "permission":
+        return "the key can't read organization balance";
+      case "billing":
+        return "the organization balance is exhausted";
+      case "rateLimited":
+        return "Soniox is rate-limiting balance checks";
+      case "network":
+        return "couldn't reach Soniox";
+      case "timeout":
+        return "Soniox didn't respond";
+      case "server":
+        return "Soniox is unavailable";
+      case "updated":
+        return "";
+    }
+  };
+
+  const balanceBadge = (): { label: string; tone: BadgeTone } => {
+    const current = balance();
+    if (current?.balanceExhausted) {
+      return { label: "Exhausted", tone: "warning" };
+    }
+    if (current?.stale) {
+      return { label: "Stale", tone: "warning" };
+    }
+    if (current?.hasPaymentError) {
+      return { label: "Payment issue", tone: "warning" };
+    }
+    return { label: "Up to date", tone: "live" };
+  };
+
+  const balanceNote = () => {
+    const current = balance();
+    if (current?.lastError) {
+      return `Last refresh failed: ${balanceErrorLabel(current.lastError)} · showing the last known balance`;
+    }
+    if (current?.invoiceBillingEnabled) {
+      return "Invoice billing enabled · prepaid balance is not drawn down";
+    }
+    return "Polled every 5 minutes while visible · not a live per-caption meter";
+  };
+
+  const balanceUnavailableNote = () => {
+    const current = balance();
+    return current?.lastError
+      ? `Last refresh failed: ${balanceErrorLabel(current.lastError)}.`
+      : "Refresh to check the organization balance.";
   };
 
   return (
@@ -137,12 +379,8 @@ export const SettingsScreen = () => {
             description="Two separate keys, held only by the operating system"
             actions={
               <Badge
-                label={
-                  credentialStorage() === "secure"
-                    ? "Secure storage"
-                    : "Storage locked"
-                }
-                tone={credentialStorage() === "secure" ? "live" : "warning"}
+                label={storageBadge().label}
+                tone={storageBadge().tone}
                 dot={false}
               />
             }
@@ -150,7 +388,7 @@ export const SettingsScreen = () => {
             <CredentialRow
               title="Project API key"
               description={projectDescription()}
-              state={projectCredential()}
+              state={rowState("project")}
               confirming={removing() === "project"}
               onAdd={() => openEditor("project")}
               onReplace={() => openEditor("project")}
@@ -161,7 +399,7 @@ export const SettingsScreen = () => {
             <CredentialRow
               title="Organization API key"
               description={organizationDescription()}
-              state={organizationCredential()}
+              state={rowState("organization")}
               optional
               confirming={removing() === "organization"}
               onAdd={() => openEditor("organization")}
@@ -170,6 +408,15 @@ export const SettingsScreen = () => {
               onConfirmRemove={confirmRemoval}
               onCancelRemove={() => removing.set(null)}
             />
+            {Boolean(removeError()) && (
+              <Typography
+                variant="caption"
+                color="danger"
+                style={{ marginTop: theme.spacing.xs }}
+              >
+                {removeError()}
+              </Typography>
+            )}
             <View
               style={{
                 flexDirection: "row",
@@ -191,16 +438,23 @@ export const SettingsScreen = () => {
                   marginTop: theme.spacing.xxs,
                   flexShrink: 0,
                   borderRadius: theme.radii.pill,
-                  backgroundColor:
-                    credentialStorage() === "secure"
+                  backgroundColor: !credentialStatus()
+                    ? colors().muted
+                    : storage() === "secure"
                       ? colors().live
                       : colors().warning,
                 }}
               />
-              <Typography variant="caption" style={{ flex: 1 }}>
-                {credentialStorage() === "secure"
-                  ? "Secret Service is unlocked. Keys never cross into controller state, settings files, URLs, logs, or overlay payloads."
-                  : "Secret Service is locked. Keys entered now are kept in memory only and are gone when Polyglot quits. Unlock it, then reopen Settings to save to the keychain."}
+              <Typography
+                variant="caption"
+                color={
+                  !credentialStatus() || storage() === "secure"
+                    ? "muted"
+                    : "warning"
+                }
+                style={{ flex: 1 }}
+              >
+                {storageNote()}
               </Typography>
             </View>
           </Card>
@@ -210,12 +464,32 @@ export const SettingsScreen = () => {
             title="Organization balance"
             description="Remaining prepaid Soniox balance"
             actions={
-              organizationCredential() === "missing" ? undefined : (
-                <Button label="Refresh" tone="secondary" size="sm" />
+              rowState("organization") === "missing" ||
+              rowState("organization") === "checking" ? undefined : (
+                <Button
+                  label={balanceRefreshing() ? "Refreshing…" : "Refresh"}
+                  tone="secondary"
+                  size="sm"
+                  disabled={balanceRefreshing()}
+                  onPress={refreshBalance}
+                />
               )
             }
           >
-            <If when={organizationCredential() === "missing"}>
+            <If when={rowState("organization") === "checking"}>
+              <View
+                style={{
+                  flex: 1,
+                  alignItems: "flex-start",
+                  justifyContent: "center",
+                }}
+              >
+                <Typography variant="caption">
+                  Checking the organization key…
+                </Typography>
+              </View>
+            </If>
+            <If when={rowState("organization") === "missing"}>
               <View
                 style={{
                   flex: 1,
@@ -241,7 +515,80 @@ export const SettingsScreen = () => {
                 />
               </View>
             </If>
-            <If when={organizationCredential() !== "missing"}>
+            <If
+              when={
+                (rowState("organization") === "locked" ||
+                  rowState("organization") === "unavailable") &&
+                balance()?.availableBalanceUsd == null
+              }
+            >
+              <View
+                style={{
+                  flex: 1,
+                  alignItems: "flex-start",
+                  justifyContent: "center",
+                  gap: theme.spacing.xs,
+                }}
+              >
+                <Badge
+                  label={
+                    rowState("organization") === "locked"
+                      ? "Storage locked"
+                      : "Storage unavailable"
+                  }
+                  tone="warning"
+                  dot={false}
+                />
+                <Typography variant="sectionTitle">
+                  Balance unavailable
+                </Typography>
+                <Typography variant="caption" style={{ maxWidth: 310 }}>
+                  {rowState("organization") === "locked"
+                    ? "Unlock secure storage and refresh, or use an organization key for this session."
+                    : "Secure storage is unavailable. Use an organization key for this session, or restore secure storage."}
+                </Typography>
+                <Button
+                  label="Use session key"
+                  tone="secondary"
+                  size="sm"
+                  style={{ marginTop: theme.spacing.sm }}
+                  onPress={() => openEditor("organization")}
+                />
+              </View>
+            </If>
+            <If
+              when={
+                rowState("organization") !== "missing" &&
+                rowState("organization") !== "checking" &&
+                rowState("organization") !== "locked" &&
+                rowState("organization") !== "unavailable" &&
+                balance()?.availableBalanceUsd == null
+              }
+            >
+              <View
+                style={{
+                  flex: 1,
+                  alignItems: "flex-start",
+                  justifyContent: "center",
+                  gap: theme.spacing.xs,
+                }}
+              >
+                <Badge label="No balance" tone="warning" dot={false} />
+                <Typography variant="sectionTitle">
+                  Balance unavailable
+                </Typography>
+                <Typography variant="caption" style={{ maxWidth: 310 }}>
+                  {balanceUnavailableNote()}
+                </Typography>
+              </View>
+            </If>
+            <If
+              when={
+                rowState("organization") !== "missing" &&
+                rowState("organization") !== "checking" &&
+                balance()?.availableBalanceUsd != null
+              }
+            >
               <View style={{ flex: 1, minHeight: 0, flexDirection: "column" }}>
                 <View
                   style={{
@@ -265,23 +612,17 @@ export const SettingsScreen = () => {
                         marginTop: theme.spacing.xxs,
                       }}
                     >
-                      <Typography variant="display">$42.18</Typography>
+                      <Typography variant="display">
+                        ${balance()?.availableBalanceUsd}
+                      </Typography>
                       <Typography variant="body" color="muted">
                         USD
                       </Typography>
                     </View>
                   </View>
                   <Badge
-                    label={
-                      organizationCredential() === "session"
-                        ? "Session only"
-                        : "Up to date"
-                    }
-                    tone={
-                      organizationCredential() === "session"
-                        ? "warning"
-                        : "live"
-                    }
+                    label={balanceBadge().label}
+                    tone={balanceBadge().tone}
                   />
                 </View>
 
@@ -302,7 +643,7 @@ export const SettingsScreen = () => {
                       weight="regular"
                       style={{ marginTop: theme.spacing.xxs }}
                     >
-                      $10.00 USD
+                      ${balance()?.freeBalanceUsd ?? "—"} USD
                     </Typography>
                   </View>
                   <View>
@@ -316,7 +657,7 @@ export const SettingsScreen = () => {
                       weight="regular"
                       style={{ marginTop: theme.spacing.xxs }}
                     >
-                      Today, 14:32:08
+                      {formatUpdated(balance()?.updatedAtMs)}
                     </Typography>
                   </View>
                 </View>
@@ -336,9 +677,7 @@ export const SettingsScreen = () => {
                   />
                 </View>
                 <Typography variant="caption" style={{ marginTop: "auto" }}>
-                  {organizationCredential() === "session"
-                    ? "Balance reads use this session's organization key · available while Polyglot is running"
-                    : "Polled every 5 minutes while visible · not a live per-caption meter"}
+                  {balanceNote()}
                 </Typography>
               </View>
             </If>
@@ -495,10 +834,10 @@ export const SettingsScreen = () => {
         <CredentialDialog
           kind={editor()?.kind ?? "project"}
           configured={editor()?.configured ?? false}
-          storage={credentialStorage()}
-          onClose={() => editor.set(null)}
-          onVerify={verifyCredential}
-          onSaved={handleSaved}
+          storage={storage()}
+          onClose={closeEditor}
+          onSave={saveCredential}
+          onResult={applyResult}
         />
       </If>
     </View>

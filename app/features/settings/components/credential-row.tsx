@@ -7,7 +7,7 @@ import {
 } from "@app/components";
 import { split } from "nsh";
 import type { StyleProp, ViewStyle } from "nsh/types";
-import type { CredentialState } from "../credentials";
+import type { CredentialRowState } from "../credentials";
 
 /** Settings row for one Soniox credential. */
 export type CredentialRowProps = {
@@ -15,8 +15,8 @@ export type CredentialRowProps = {
   title: string;
   /** Configured state and key role. */
   description: string;
-  /** Current stored state. */
-  state: CredentialState;
+  /** Current controller state. */
+  state: CredentialRowState;
   /** Whether an absent key is optional. */
   optional?: boolean;
   /** Shows the inline removal confirmation. */
@@ -37,7 +37,7 @@ export type CredentialRowProps = {
   style?: StyleProp<ViewStyle>;
 };
 
-/** Credential setting with configured, missing, session, and confirm states. */
+/** Credential setting with configured, missing, session, locked, and confirm states. */
 export const CredentialRow = (props: CredentialRowProps) => {
   const [row] = split(props, [
     "title",
@@ -56,10 +56,16 @@ export const CredentialRow = (props: CredentialRowProps) => {
 
   const badge = (): { label: string; tone: BadgeTone } => {
     switch (row.state) {
+      case "checking":
+        return { label: "Checking", tone: "neutral" };
       case "missing":
         return row.optional
           ? { label: "Optional", tone: "neutral" }
           : { label: "Not configured", tone: "warning" };
+      case "locked":
+        return { label: "Locked", tone: "warning" };
+      case "unavailable":
+        return { label: "Unavailable", tone: "warning" };
       case "verified":
         return { label: "Verified", tone: "live" };
       case "configured":
@@ -98,7 +104,16 @@ export const CredentialRow = (props: CredentialRowProps) => {
       ) : (
         <>
           <Badge label={badge().label} tone={badge().tone} dot={false} />
-          {row.state === "missing" ? (
+          {row.state === "checking" ? null : row.state === "locked" ||
+            row.state === "unavailable" ? (
+            <Button
+              label="Use session key"
+              tone="secondary"
+              size="sm"
+              disabled={row.disabled}
+              onPress={row.onAdd}
+            />
+          ) : row.state === "missing" ? (
             <Button
               label="Add key"
               tone="secondary"

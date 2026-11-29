@@ -1,6 +1,7 @@
 use nsh_core::prelude::*;
-use std::sync::{Arc, Mutex, OnceLock, RwLock};
+use std::sync::{OnceLock, RwLock};
 
+#[allow(dead_code)]
 #[derive(Clone, Debug, Default, Eq, PartialEq, Copy, PropEnum)]
 pub enum AvailableLanguage {
     #[default]

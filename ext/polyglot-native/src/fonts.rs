@@ -1,4 +1,3 @@
-use anyhow::Result;
 use font_loader::system_fonts;
 use nsh_core::prelude::*;
 
