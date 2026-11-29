@@ -9,28 +9,42 @@ import { Typography } from "./typography";
 export type ColorFieldProps = Omit<ViewProps, "children" | "style"> & {
   /** Visible field label. */
   label: string;
-  /** Initial hex color for the locally controlled field. */
-  initialValue: string;
+  /** Initial hex color when the field owns the value. */
+  initialValue?: string;
+  /** Current hex color; omit to let the field own it. */
+  value?: string;
+  /** Called with the formatted hex color. */
+  onChange?: (value: string) => void;
   /** Preset swatch colors offered by the picker. */
   swatches?: string[];
   /** Native styles applied to the field wrapper. */
   style?: StyleProp<ViewStyle>;
 };
 
-/** Labeled caption color with an interactive picker popover. */
+/** Labeled caption color with a controlled or locally owned picker. */
 export const ColorField = (props: ColorFieldProps) => {
   const [field, rest] = split(props, [
     "label",
     "initialValue",
+    "value",
+    "onChange",
     "swatches",
     "style",
   ]);
   const colors = useThemeColors();
+  const initial = field.initialValue ?? "#FFFFFF";
   const current = signal<ColorChangeEvent>({
-    value: field.initialValue,
-    formatted: field.initialValue,
+    value: initial,
+    formatted: initial,
   });
-  const display = () => current().formatted.toUpperCase();
+  const color = () => field.value ?? current().value;
+  const display = () => (field.value ?? current().formatted).toUpperCase();
+  const change = (event: ColorChangeEvent) => {
+    if (field.value === undefined) {
+      current.set(event);
+    }
+    field.onChange?.(event.formatted);
+  };
 
   return (
     <View
@@ -94,7 +108,7 @@ export const ColorField = (props: ColorFieldProps) => {
                 borderStyle: "solid",
                 borderColor: colors().borderStrong,
                 borderRadius: theme.radii[6],
-                backgroundColor: current().value,
+                backgroundColor: color(),
               }}
             />
             <Typography
@@ -109,8 +123,8 @@ export const ColorField = (props: ColorFieldProps) => {
         }
       >
         <ColorPicker
-          value={current().value}
-          onChange={(event) => current.set(event)}
+          value={color()}
+          onChange={change}
           swatches={field.swatches}
           label={field.label}
         />

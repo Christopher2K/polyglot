@@ -1,8 +1,6 @@
+import { Badge, Button, Card } from "@app/components";
+import { theme, useThemeColors } from "@app/styles/theme";
 import { Canvas, View } from "nsh";
-import { theme, useThemeColors } from "../styles/theme";
-import { Badge } from "./badge";
-import { Button } from "./button";
-import { Card } from "./card";
 
 const finalizedSample = [
   "Today we’re exploring a new scene in OBS.",

@@ -1,5 +1,4 @@
 import {
-  AppearancePreviewCard,
   Button,
   Card,
   ColorField,
@@ -11,46 +10,88 @@ import {
 } from "@app/components";
 import { theme } from "@app/styles/theme";
 import { View } from "nsh";
+import type { SliderValue } from "nsh/base";
 import type { ViewProps } from "nsh/types";
-import { Fonts } from "polyglot-native";
+import {
+  ALIGNMENTS,
+  AVAILABLE_FONTS,
+  CAPTION_LINE_HEIGHTS,
+  CAPTION_SIZES,
+  FINALIZED_SIZES,
+  MAX_FADE_DURATION,
+  MAX_IDLE_DELAY,
+  MAX_SEGMENT_COUNT,
+  PLACEMENTS,
+  WEIGHT,
+} from "./appearance-constants";
+import { AppearanceState } from "./appearance-state";
+import { AppearancePreviewCard } from "./components/appearance-preview-card";
 
-const fontFamilies = Fonts.getSystemFonts().map((font) => {
-  return {
-    value: font.name(),
-    title: font.name(),
-  };
+const fontFamilies = AVAILABLE_FONTS.map((font) => {
+  const family = font.name();
+  return { value: family, title: family };
 });
 
-const captionSizes = [24, 28, 30, 32, 34, 36, 40, 44, 48, 56, 64, 72].map(
-  (size) => ({ value: `${size}`, title: `${size} px` }),
-);
-const finalizedSizes = [20, 24, 26, 28, 30, 32, 36, 40, 44, 48].map((size) => ({
+const captionSizes = CAPTION_SIZES.map((size) => ({
   value: `${size}`,
   title: `${size} px`,
 }));
-const fontWeights = [
-  { value: "400", title: "Regular" },
-  { value: "500", title: "Medium" },
-  { value: "600", title: "Semibold" },
-  { value: "700", title: "Bold" },
-];
-const alignments = [
-  { value: "left", title: "Left" },
-  { value: "center", title: "Center" },
-  { value: "right", title: "Right" },
-];
-const placements = [
-  { value: "top", title: "Top" },
-  { value: "center", title: "Center" },
-  { value: "bottom", title: "Bottom" },
-];
-const segmentCounts = [0, 1, 2, 3, 4, 5].map((count) => ({
-  value: `${count}`,
-  title: `${count} ${count === 1 ? "segment" : "segments"}`,
+const finalizedSizes = FINALIZED_SIZES.map((size) => ({
+  value: `${size}`,
+  title: `${size} px`,
 }));
-const lineHeights = [1.1, 1.15, 1.2, 1.25, 1.3, 1.4, 1.5, 1.6, 1.75, 2].map(
-  (height) => ({ value: `${height}`, title: `${height}` }),
+const fontWeights = Object.entries(WEIGHT).map(([value, title]) => ({
+  value,
+  title,
+}));
+const alignments = Object.entries(ALIGNMENTS).map(([value, title]) => ({
+  value,
+  title,
+}));
+const placements = Object.entries(PLACEMENTS).map(([value, title]) => ({
+  value,
+  title,
+}));
+const segmentCounts = Array.from(
+  { length: MAX_SEGMENT_COUNT + 1 },
+  (_, count) => ({
+    value: `${count}`,
+    title: `${count} ${count === 1 ? "segment" : "segments"}`,
+  }),
 );
+const lineHeights = CAPTION_LINE_HEIGHTS.map((height) => ({
+  value: `${height}`,
+  title: `${height}`,
+}));
+
+const onSelect = <T extends string>(set: (value: T) => void) => {
+  return (event: { value: string | null }) => {
+    if (event.value !== null) {
+      set(event.value as T);
+    }
+  };
+};
+
+const onNumberSelect = (set: (value: number) => void) => {
+  return (event: { value: string | null }) => {
+    if (event.value !== null) {
+      set(Number(event.value));
+    }
+  };
+};
+
+const onSliderChange = (set: (value: number) => void) => {
+  return (event: { value: SliderValue }) => {
+    if (typeof event.value === "number") {
+      set(event.value);
+    }
+  };
+};
+
+const percent = (value: number) => `${value}%`;
+const pixels = (value: number) => `${value} px`;
+const seconds = (value: number) => `${value} s`;
+const milliseconds = (value: number) => `${value} ms`;
 
 const FieldPair = (props: Pick<ViewProps, "children">) => (
   <View
@@ -71,7 +112,7 @@ const ControlStack = (props: Pick<ViewProps, "children">) => (
   </View>
 );
 
-/** Static Appearance controller populated with representative mock values. */
+/** Appearance controller backed by persisted appearance state. */
 export const AppearanceScreen = () => (
   <ScreenContent testID="appearance-screen">
     <AppearancePreviewCard />
@@ -94,29 +135,50 @@ export const AppearanceScreen = () => (
           <SelectField
             label="Font family"
             items={fontFamilies}
-            value="jetbrains-mono"
+            value={AppearanceState.fontFamily()}
+            onChange={onSelect(AppearanceState.updateFontFamily)}
           />
           <FieldPair>
-            <SelectField label="Caption size" items={captionSizes} value="36" />
+            <SelectField
+              label="Caption size"
+              items={captionSizes}
+              value={String(AppearanceState.captionSize())}
+              onChange={onNumberSelect(AppearanceState.updateCaptionSize)}
+            />
             <SelectField
               label="Finalized size"
               items={finalizedSizes}
-              value="30"
+              value={String(AppearanceState.finalizedSize())}
+              onChange={onNumberSelect(AppearanceState.updateFinalizedSize)}
             />
           </FieldPair>
           <FieldPair>
-            <SelectField label="Font weight" items={fontWeights} value="600" />
+            <SelectField
+              label="Font weight"
+              items={fontWeights}
+              value={AppearanceState.fontWeight()}
+              onChange={onSelect(AppearanceState.updateFontWeight)}
+            />
             <SliderField
               label="Finalized opacity"
-              valueLabel="75%"
-              defaultValue={75}
+              valueLabel={percent(AppearanceState.finalizedOpacity())}
+              value={AppearanceState.finalizedOpacity()}
               min={0}
               max={100}
+              onChange={onSliderChange(AppearanceState.updateFinalizedOpacity)}
             />
           </FieldPair>
           <FieldPair>
-            <ColorField label="Text color" initialValue="#FFFFFF" />
-            <ColorField label="Background" initialValue="#000000" />
+            <ColorField
+              label="Text color"
+              value={AppearanceState.textColor()}
+              onChange={AppearanceState.updateTextColor}
+            />
+            <ColorField
+              label="Background"
+              value={AppearanceState.backgroundColor()}
+              onChange={AppearanceState.updateBackgroundColor}
+            />
           </FieldPair>
         </ControlStack>
       </Card>
@@ -131,60 +193,72 @@ export const AppearanceScreen = () => (
             <SelectField
               label="Text alignment"
               items={alignments}
-              value="center"
+              value={AppearanceState.textAlignment()}
+              onChange={onSelect(AppearanceState.updateTextAlignment)}
             />
-            <SelectField label="Placement" items={placements} value="bottom" />
+            <SelectField
+              label="Placement"
+              items={placements}
+              value={AppearanceState.placement()}
+              onChange={onSelect(AppearanceState.updatePlacement)}
+            />
           </FieldPair>
           <FieldPair>
             <SliderField
               label="Maximum width"
-              valueLabel="1200 px"
-              defaultValue={1200}
+              valueLabel={pixels(AppearanceState.maxWidth())}
+              value={AppearanceState.maxWidth()}
               min={400}
               max={1600}
               step={20}
+              onChange={onSliderChange(AppearanceState.updateMaxWidth)}
             />
             <SliderField
               label="Vertical offset"
-              valueLabel="64 px"
-              defaultValue={64}
+              valueLabel={pixels(AppearanceState.verticalOffset())}
+              value={AppearanceState.verticalOffset()}
               min={0}
               max={160}
               step={4}
+              onChange={onSliderChange(AppearanceState.updateVerticalOffset)}
             />
           </FieldPair>
           <FieldPair>
             <SliderField
               label="Horizontal offset"
-              valueLabel="0 px"
-              defaultValue={0}
+              valueLabel={pixels(AppearanceState.horizontalOffset())}
+              value={AppearanceState.horizontalOffset()}
               min={0}
               max={160}
               step={4}
+              onChange={onSliderChange(AppearanceState.updateHorizontalOffset)}
             />
             <SliderField
               label="Background padding"
-              valueLabel="20 px"
-              defaultValue={20}
+              valueLabel={pixels(AppearanceState.backgroundPadding())}
+              value={AppearanceState.backgroundPadding()}
               min={0}
               max={50}
+              onChange={onSliderChange(AppearanceState.updateBackgroundPadding)}
             />
           </FieldPair>
           <FieldPair>
             <SliderField
               label="Corner radius"
-              valueLabel="12 px"
-              defaultValue={12}
+              valueLabel={pixels(AppearanceState.cornerRadius())}
+              value={AppearanceState.cornerRadius()}
               min={0}
               max={30}
+              onChange={onSliderChange(AppearanceState.updateCornerRadius)}
             />
             <SliderField
               label="Page padding"
-              valueLabel="96 px"
-              defaultValue={96}
+              valueLabel={pixels(AppearanceState.pagePadding())}
+              value={AppearanceState.pagePadding()}
               min={0}
               max={160}
               step={4}
+              onChange={onSliderChange(AppearanceState.updatePagePadding)}
             />
           </FieldPair>
           <StatusNote label="Changes saved automatically" />
@@ -201,48 +275,59 @@ export const AppearanceScreen = () => (
             <SelectField
               label="Finalized segments"
               items={segmentCounts}
-              value="2"
+              value={String(AppearanceState.finalizedSegments())}
+              onChange={onNumberSelect(AppearanceState.updateFinalizedSegments)}
             />
-            <SelectField label="Line height" items={lineHeights} value="1.25" />
+            <SelectField
+              label="Line height"
+              items={lineHeights}
+              value={String(AppearanceState.lineHeight())}
+              onChange={onNumberSelect(AppearanceState.updateLineHeight)}
+            />
           </FieldPair>
           <FieldPair>
             <SliderField
               label="Idle delay"
-              valueLabel="7 s"
-              defaultValue={7}
+              valueLabel={seconds(AppearanceState.idleDelay())}
+              value={AppearanceState.idleDelay()}
               min={0}
-              max={9}
+              max={MAX_IDLE_DELAY}
               step={0.5}
+              onChange={onSliderChange(AppearanceState.updateIdleDelay)}
             />
             <SliderField
               label="Fade duration"
-              valueLabel="500 ms"
-              defaultValue={500}
+              valueLabel={milliseconds(AppearanceState.fadeDuration())}
+              value={AppearanceState.fadeDuration()}
               min={0}
-              max={1250}
+              max={MAX_FADE_DURATION}
               step={50}
+              onChange={onSliderChange(AppearanceState.updateFadeDuration)}
             />
           </FieldPair>
           <FieldPair>
             <SliderField
               label="Text opacity"
-              valueLabel="100%"
-              defaultValue={100}
+              valueLabel={percent(AppearanceState.textOpacity())}
+              value={AppearanceState.textOpacity()}
               min={0}
               max={100}
+              onChange={onSliderChange(AppearanceState.updateTextOpacity)}
             />
             <SliderField
               label="Background opacity"
-              valueLabel="80%"
-              defaultValue={80}
+              valueLabel={percent(AppearanceState.backgroundOpacity())}
+              value={AppearanceState.backgroundOpacity()}
               min={0}
               max={100}
+              onChange={onSliderChange(AppearanceState.updateBackgroundOpacity)}
             />
           </FieldPair>
           <ToggleRow
             title="Text shadow"
             description="Improves readability on bright footage"
-            initiallyChecked
+            checked={AppearanceState.textShadow()}
+            onChange={AppearanceState.updateTextShadow}
           />
           <StatusNote label="Live edits never restart translation" />
         </ControlStack>

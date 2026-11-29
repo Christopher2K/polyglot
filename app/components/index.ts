@@ -1,4 +1,3 @@
-export { AppearancePreviewCard } from "./appearance-preview-card";
 export { Badge, type BadgeProps, type BadgeTone } from "./badge";
 export {
   Button,
