@@ -5,11 +5,16 @@
 use nsh_core::prelude::*;
 
 mod audio;
+mod fonts;
+mod state;
 
 /// What the nshm exports to TSX, imported from `polyglot-native`.
 #[native_module("polyglot-native")]
 fn native(registry: &mut Registry) {
     registry
         .class::<audio::InputDevice>()
-        .module::<audio::Audio>();
+        .class::<fonts::SystemFont>()
+        .module::<audio::Audio>()
+        .module::<fonts::Fonts>()
+        .module::<state::LiveStateModule>();
 }
