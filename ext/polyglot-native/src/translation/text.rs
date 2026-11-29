@@ -7,7 +7,7 @@ const TERMINATORS: [char; 7] = ['.', '!', '?', '…', '。', '！', '？'];
 const MAX_SEGMENT_CHARS: usize = 240;
 
 /// The number of completed segments each preview keeps.
-const MAX_SEGMENTS: usize = 3;
+const MAX_SEGMENTS: usize = 5;
 
 /// The longest in-progress text each preview keeps.
 const MAX_PARTIAL_CHARS: usize = 400;
@@ -89,6 +89,16 @@ impl Window {
         }
     }
 
+    /// Closes the open segment at an endpoint, punctuation or not.
+    fn close(&mut self) {
+        let segment = self.current.trim().to_owned();
+        if segment.is_empty() {
+            return;
+        }
+        self.current.clear();
+        self.push_segment(segment);
+    }
+
     /// The completed segments, oldest first.
     fn finalized(&self) -> Vec<String> {
         self.finalized.clone()
@@ -155,6 +165,16 @@ impl CaptionWindows {
     /// The translated preview: completed segments and in-progress text.
     pub(crate) fn translated(&self) -> (Vec<String>, String) {
         (self.translated.finalized(), self.translated.partial())
+    }
+
+    /// Closes the source preview's open segment at an endpoint marker.
+    pub(crate) fn close_original(&mut self) {
+        self.original.close();
+    }
+
+    /// Closes the translated preview's open segment at an endpoint marker.
+    pub(crate) fn close_translated(&mut self) {
+        self.translated.close();
     }
 
     /// Every source segment this session closed, including dropped ones.

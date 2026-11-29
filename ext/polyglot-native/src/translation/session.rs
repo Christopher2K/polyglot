@@ -142,7 +142,7 @@ pub(crate) async fn run(
             message = socket.next() => {
                 match message {
                     Some(Ok(Message::Text(payload))) => match parse(payload.as_str()) {
-                        Parsed::Tokens(tokens) => {
+                        Parsed::Tokens { tokens, endpoint } => {
                             // Clear may have run while the response was read:
                             // drop what this session kept before adding to it.
                             let current = clear_epoch();
@@ -151,6 +151,12 @@ pub(crate) async fn run(
                                 cleared = current;
                             }
                             consume(&tokens, &mut windows);
+                            if endpoint.original {
+                                windows.close_original();
+                            }
+                            if endpoint.translated {
+                                windows.close_translated();
+                            }
                             publish(epoch, &windows, cleared);
                         }
                         Parsed::Finished => break Exit::Ended,
@@ -236,14 +242,28 @@ enum Exit {
 
 /// One parsed provider message.
 enum Parsed {
-    /// Tokens for one or both previews.
-    Tokens(Vec<OwnedToken>),
+    /// Tokens for one or both previews, and which side an endpoint closed.
+    Tokens {
+        /// The caption tokens in the message.
+        tokens: Vec<OwnedToken>,
+        /// The endpoint marker, if any, with the side it belongs to.
+        endpoint: Endpoint,
+    },
     /// The finished response.
     Finished,
     /// An error response.
     Failure(TranslationFailure),
     /// A response the controller does not consume.
     Ignored,
+}
+
+/// Which previews an endpoint marker finalized.
+#[derive(Debug, Clone, Copy, Default)]
+struct Endpoint {
+    /// The spoken transcript ended.
+    original: bool,
+    /// The translated text ended.
+    translated: bool,
 }
 
 /// A provider token, classified for its preview.
@@ -286,10 +306,27 @@ fn parse(payload: &str) -> Parsed {
         return Parsed::Finished;
     }
 
+    let mut endpoint = Endpoint::default();
     let tokens: Vec<OwnedToken> = response
         .tokens
         .into_iter()
-        .filter(|token| !token.text.is_empty())
+        .filter(|token| {
+            // `<end>` and `<fin>` are stream markers, not caption text: they
+            // close the utterance but must never reach a preview or the
+            // overlay.
+            if token.text.starts_with('<') && token.text.ends_with('>') {
+                if matches!(token.text.as_str(), "<end>" | "<fin>") {
+                    if token.translation_status.as_deref() == Some("translation") {
+                        endpoint.translated = true;
+                    } else {
+                        endpoint.original = true;
+                    }
+                }
+                false
+            } else {
+                !token.text.is_empty()
+            }
+        })
         .map(|token| OwnedToken {
             translated: token.translation_status.as_deref() == Some("translation"),
             text: token.text,
@@ -297,10 +334,10 @@ fn parse(payload: &str) -> Parsed {
         })
         .collect();
 
-    if tokens.is_empty() {
+    if tokens.is_empty() && !endpoint.original && !endpoint.translated {
         Parsed::Ignored
     } else {
-        Parsed::Tokens(tokens)
+        Parsed::Tokens { tokens, endpoint }
     }
 }
 

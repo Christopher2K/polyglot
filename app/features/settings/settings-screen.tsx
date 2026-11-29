@@ -9,6 +9,7 @@ import {
   TextField,
   Typography,
 } from "@app/components";
+import { OverlayBridge } from "@app/features/overlay/overlay-bridge";
 import { switchTab } from "@app/routing";
 import { theme, useThemeColors } from "@app/styles/theme";
 import { effect, signal, View } from "nsh";
@@ -65,6 +66,8 @@ export const SettingsScreen = () => {
   const removeError = signal("");
   const editor = signal<CredentialEditor | null>(null);
   const removing = signal<CredentialKind | null>(null);
+  const overlay = () => OverlayBridge.status();
+  const overlayRunning = () => overlay().running;
 
   effect(() => {
     let active = true;
@@ -695,8 +698,17 @@ export const SettingsScreen = () => {
                   gap: theme.spacing.xs,
                 }}
               >
-                <Badge label="Healthy" tone="live" />
-                <Button label="Restart server" tone="ghost" size="sm" />
+                <Badge
+                  label={overlayRunning() ? "Healthy" : "Offline"}
+                  tone={overlayRunning() ? "live" : "warning"}
+                />
+                <Button
+                  label="Restart server"
+                  tone="ghost"
+                  size="sm"
+                  disabled={OverlayBridge.restarting()}
+                  onPress={OverlayBridge.restart}
+                />
               </View>
             }
           >
@@ -709,7 +721,7 @@ export const SettingsScreen = () => {
             >
               <TextField
                 label="Bind address"
-                defaultValue="127.0.0.1"
+                defaultValue={overlay().bindAddress}
                 hint="Non-loopback binding is unavailable"
                 showHint
                 readonly
@@ -718,9 +730,10 @@ export const SettingsScreen = () => {
               />
               <TextField
                 label="Port"
-                defaultValue="43117"
+                defaultValue={String(overlay().port)}
                 hint="Restart required"
                 showHint
+                readonly
                 autoCapitalize="none"
                 autoCorrect={false}
               />
@@ -739,11 +752,20 @@ export const SettingsScreen = () => {
                   width: 6,
                   height: 6,
                   borderRadius: theme.radii.pill,
-                  backgroundColor: colors().live,
+                  backgroundColor: overlayRunning()
+                    ? colors().live
+                    : colors().warning,
                 }}
               />
-              <Typography variant="caption" color="live">
-                1 overlay connected · health check passing · OBS URL stable
+              <Typography
+                variant="caption"
+                color={overlayRunning() ? "live" : "warning"}
+              >
+                {overlayRunning()
+                  ? `${overlay().clients} overlay${
+                      overlay().clients === 1 ? "" : "s"
+                    } connected · health check passing · OBS URL stable`
+                  : (overlay().error ?? "The overlay server is not running.")}
               </Typography>
             </View>
           </Card>

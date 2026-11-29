@@ -17,7 +17,6 @@ import {
   CAPTION_FONT_FAMILIES,
   CAPTION_LINE_HEIGHTS,
   CAPTION_SIZES,
-  FINALIZED_SIZES,
   MAX_FADE_DURATION,
   MAX_IDLE_DELAY,
   MAX_SEGMENT_COUNT,
@@ -33,10 +32,6 @@ const fontFamilies = CAPTION_FONT_FAMILIES.map((family) => ({
 }));
 
 const captionSizes = CAPTION_SIZES.map((size) => ({
-  value: `${size}`,
-  title: `${size} px`,
-}));
-const finalizedSizes = FINALIZED_SIZES.map((size) => ({
   value: `${size}`,
   title: `${size} px`,
 }));
@@ -146,26 +141,10 @@ export const AppearanceScreen = () => (
               onChange={onNumberSelect(AppearanceState.updateCaptionSize)}
             />
             <SelectField
-              label="Finalized size"
-              items={finalizedSizes}
-              value={String(AppearanceState.finalizedSize())}
-              onChange={onNumberSelect(AppearanceState.updateFinalizedSize)}
-            />
-          </FieldPair>
-          <FieldPair>
-            <SelectField
               label="Font weight"
               items={fontWeights}
               value={AppearanceState.fontWeight()}
               onChange={onSelect(AppearanceState.updateFontWeight)}
-            />
-            <SliderField
-              label="Finalized opacity"
-              valueLabel={percent(AppearanceState.finalizedOpacity())}
-              value={AppearanceState.finalizedOpacity()}
-              min={0}
-              max={100}
-              onChange={onSliderChange(AppearanceState.updateFinalizedOpacity)}
             />
           </FieldPair>
           <FieldPair>

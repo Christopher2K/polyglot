@@ -21,9 +21,6 @@ export const DEFAULT_CAPTION_FONT_FAMILY = bundledCaptionFonts[0];
 export const CAPTION_SIZES = [
   24, 28, 30, 32, 34, 36, 40, 44, 48, 56, 64, 72,
 ] as const;
-export const FINALIZED_SIZES = [
-  20, 24, 26, 28, 30, 32, 36, 40, 44, 48,
-] as const;
 export const CAPTION_LINE_HEIGHTS = [
   1.1, 1.15, 1.2, 1.25, 1.3, 1.4, 1.5, 1.6, 1.75, 2,
 ] as const;

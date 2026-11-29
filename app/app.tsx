@@ -7,6 +7,7 @@ import {
   sessionBadge,
   sessionLabel,
 } from "@app/features/live/session-status";
+import { OverlayBridge } from "@app/features/overlay/overlay-bridge";
 import { SettingsScreen } from "@app/features/settings/settings-screen";
 import { activeTab, type Tab } from "@app/routing";
 import { useThemeColors } from "@app/styles/theme";
@@ -32,6 +33,7 @@ function App() {
   void Balance.start().catch(() => {
     // A platform without the native module simply keeps the balance empty.
   });
+  OverlayBridge.mount();
 
   // The session lives in Rust and must stay visible from every section, so
   // the controller polls it here rather than on the Live screen.

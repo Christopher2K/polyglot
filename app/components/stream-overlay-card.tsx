@@ -1,5 +1,6 @@
 import { View } from "nsh";
 import type { ViewProps } from "nsh/types";
+import { OverlayBridge } from "../features/overlay/overlay-bridge";
 import { theme, useThemeColors } from "../styles/theme";
 import { Badge } from "./badge";
 import { Button, IconButton } from "./button";
@@ -58,9 +59,18 @@ const GuideStep = (props: GuideStepProps) => {
   );
 };
 
-/** Local overlay URL and Browser Source setup with static preview values. */
+/** The connected-source count, with correct grammar for each number. */
+const sourceLabel = () => {
+  const clients = OverlayBridge.status().clients;
+  if (clients === 0) return "No OBS source connected";
+  return `${clients} OBS ${clients === 1 ? "source" : "sources"} connected`;
+};
+
+/** Local overlay URL and Browser Source setup backed by the Rust server. */
 export const StreamOverlayCard = () => {
   const colors = useThemeColors();
+  const status = () => OverlayBridge.status();
+  const running = () => status().running;
 
   return (
     <Card
@@ -68,7 +78,15 @@ export const StreamOverlayCard = () => {
       testID="stream-overlay-card"
       title="Stream overlay"
       description="A transparent Browser Source, served only on this computer"
-      actions={<Button label="Open overlay" tone="ghost" size="sm" />}
+      actions={
+        <Button
+          label="Open overlay"
+          tone="ghost"
+          size="sm"
+          disabled={!running()}
+          onPress={OverlayBridge.openInBrowser}
+        />
+      }
       contentStyle={{ paddingTop: theme.spacing.lg }}
     >
       <View
@@ -92,17 +110,19 @@ export const StreamOverlayCard = () => {
                 width: 6,
                 height: 6,
                 borderRadius: theme.radii.pill,
-                backgroundColor: colors().live,
+                backgroundColor: running() ? colors().live : colors().warning,
               }}
             />
             <Typography
               variant="micro"
               family="mono"
-              color="live"
+              color={running() ? "live" : "warning"}
               weight="semibold"
               style={{ letterSpacing: 0.6 }}
             >
-              SERVER RUNNING · 127.0.0.1:43117
+              {running()
+                ? `SERVER RUNNING · ${status().bindAddress}:${status().port}`
+                : "SERVER STOPPED"}
             </Typography>
           </View>
           <View
@@ -130,25 +150,38 @@ export const StreamOverlayCard = () => {
               <Typography
                 variant="caption"
                 family="mono"
+                color={running() ? "ink" : "faint"}
                 style={{ numberOfLines: 1, textOverflow: "ellipsis" }}
               >
-                http://127.0.0.1:43117/overlay?token=••••••••••••
+                {running()
+                  ? OverlayBridge.maskedUrl()
+                  : "The overlay URL appears when the server is running."}
               </Typography>
             </View>
-            <Button label="Copy OBS URL" tone="primary" />
+            <Button
+              label="Copy OBS URL"
+              tone="primary"
+              disabled={!running()}
+              onPress={OverlayBridge.copyUrl}
+            />
             <IconButton
               icon="arrow-square-out"
               label="Open overlay in browser"
               tone="secondary"
+              disabled={!running()}
+              onPress={OverlayBridge.openInBrowser}
             />
           </View>
           <Typography variant="caption">
-            The URL stays stable across reconnects. Captions, theme changes, and
-            Clear reach OBS without refreshing the source.
+            {running()
+              ? "The URL stays stable across reconnects. Captions, theme changes, and Clear reach OBS without refreshing the source."
+              : (status().error ??
+                "Start Polyglot to serve the overlay on loopback only.")}
           </Typography>
           <Badge
-            label="1 OBS source connected"
-            tone="neutral"
+            label={sourceLabel()}
+            tone={status().clients > 0 ? "live" : "neutral"}
+            dot={false}
             style={{ height: 24 }}
           />
         </View>

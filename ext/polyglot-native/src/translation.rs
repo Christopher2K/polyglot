@@ -149,6 +149,32 @@ fn now_ms() -> f64 {
         .map_or(0.0, |duration| duration.as_millis() as f64)
 }
 
+impl TranslationStatus {
+    /// The status key the overlay page reads.
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            Self::Stopped => "stopped",
+            Self::Starting => "starting",
+            Self::Live => "live",
+            Self::Stopping => "stopping",
+            Self::Error => "error",
+        }
+    }
+}
+
+/// Pushes the current translated window to connected overlays.
+fn publish_overlay() {
+    let (status, finalized, partial) = {
+        let current = state().lock().unwrap();
+        (
+            current.status,
+            current.translated_finalized.clone(),
+            current.translated_partial.clone(),
+        )
+    };
+    crate::overlay::set_captions(status.key(), finalized, partial);
+}
+
 /// Whether `epoch` is still the session the controller owns.
 pub(crate) fn is_current(epoch: u64) -> bool {
     EPOCH.load(Ordering::SeqCst) == epoch
@@ -161,33 +187,43 @@ pub(crate) fn clear_epoch() -> u64 {
 
 /// Moves the current session live once audio can flow.
 pub(crate) fn mark_live(epoch: u64) -> bool {
-    let mut current = state().lock().unwrap();
-    if !is_current(epoch) || current.status != TranslationStatus::Starting {
-        return false;
+    let live = {
+        let mut current = state().lock().unwrap();
+        if !is_current(epoch) || current.status != TranslationStatus::Starting {
+            false
+        } else {
+            current.status = TranslationStatus::Live;
+            current.started_at_ms = Some(now_ms());
+            true
+        }
+    };
+    if live {
+        publish_overlay();
     }
-    current.status = TranslationStatus::Live;
-    current.started_at_ms = Some(now_ms());
-    true
+    live
 }
 
 /// Replaces both previews with the windows a provider response produced,
 /// unless Clear happened after the response was read.
 pub(crate) fn publish(epoch: u64, windows: &CaptionWindows, cleared: u64) {
-    let mut current = state().lock().unwrap();
-    if !is_current(epoch) || current.status == TranslationStatus::Stopped {
-        return;
+    {
+        let mut current = state().lock().unwrap();
+        if !is_current(epoch) || current.status == TranslationStatus::Stopped {
+            return;
+        }
+        if clear_epoch() != cleared {
+            return;
+        }
+        let (original_finalized, original_partial) = windows.original();
+        let (translated_finalized, translated_partial) = windows.translated();
+        current.original_finalized = original_finalized;
+        current.original_finalized_total = windows.original_total();
+        current.original_partial = original_partial;
+        current.translated_finalized = translated_finalized;
+        current.translated_finalized_total = windows.translated_total();
+        current.translated_partial = translated_partial;
     }
-    if clear_epoch() != cleared {
-        return;
-    }
-    let (original_finalized, original_partial) = windows.original();
-    let (translated_finalized, translated_partial) = windows.translated();
-    current.original_finalized = original_finalized;
-    current.original_finalized_total = windows.original_total();
-    current.original_partial = original_partial;
-    current.translated_finalized = translated_finalized;
-    current.translated_finalized_total = windows.translated_total();
-    current.translated_partial = translated_partial;
+    publish_overlay();
 }
 
 /// Drops both bounded previews and their session counters.
@@ -203,14 +239,17 @@ fn clear_previews(current: &mut TranslationSnapshot) {
 /// Settles the session and clears both previews, as every terminal
 /// transition does.
 pub(crate) fn finish(epoch: u64, status: TranslationStatus, failure: Option<TranslationFailure>) {
-    let mut current = state().lock().unwrap();
-    if !is_current(epoch) {
-        return;
+    {
+        let mut current = state().lock().unwrap();
+        if !is_current(epoch) {
+            return;
+        }
+        current.status = status;
+        current.failure = failure;
+        current.started_at_ms = None;
+        clear_previews(&mut current);
     }
-    current.status = status;
-    current.failure = failure;
-    current.started_at_ms = None;
-    clear_previews(&mut current);
+    publish_overlay();
 }
 
 /// Live Soniox translation, started and stopped by the controller.
@@ -246,11 +285,16 @@ impl Translation {
             if input_language == output_language {
                 current.status = TranslationStatus::Error;
                 current.failure = Some(TranslationFailure::SameLanguage);
-                return;
+                None
+            } else {
+                current.status = TranslationStatus::Starting;
+                Some(EPOCH.fetch_add(1, Ordering::SeqCst) + 1)
             }
+        };
+        publish_overlay();
 
-            current.status = TranslationStatus::Starting;
-            EPOCH.fetch_add(1, Ordering::SeqCst) + 1
+        let Some(epoch) = epoch else {
+            return;
         };
 
         let session_control = Arc::new(SessionControl::new());
@@ -278,6 +322,7 @@ impl Translation {
                 }
             }
         }
+        publish_overlay();
 
         if let Some(control) = control {
             control.request_stop();
@@ -287,7 +332,10 @@ impl Translation {
     /// Clears both previews and their counters without stopping capture.
     pub fn clear() {
         CLEAR_EPOCH.fetch_add(1, Ordering::SeqCst);
-        let mut current = state().lock().unwrap();
-        clear_previews(&mut current);
+        {
+            let mut current = state().lock().unwrap();
+            clear_previews(&mut current);
+        }
+        publish_overlay();
     }
 }

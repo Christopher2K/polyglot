@@ -7,6 +7,7 @@ use nsh_core::prelude::*;
 mod audio;
 mod balance;
 mod fonts;
+mod overlay;
 mod secrets;
 mod soniox;
 mod state;
@@ -21,6 +22,7 @@ fn native(registry: &mut Registry) {
         .module::<audio::Audio>()
         .module::<balance::Balance>()
         .module::<fonts::Fonts>()
+        .module::<overlay::Overlay>()
         .module::<secrets::Credentials>()
         .module::<state::LiveStateModule>()
         .module::<translation::Translation>();

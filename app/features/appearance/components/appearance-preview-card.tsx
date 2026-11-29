@@ -1,3 +1,4 @@
+import { paintCaptions } from "@app/captions/painter";
 import { Badge, Button, Card } from "@app/components";
 import { theme, useThemeColors } from "@app/styles/theme";
 import { Canvas, View } from "nsh";
@@ -55,41 +56,6 @@ export const AppearancePreviewCard = () => {
           const palette = colors();
           const { width, height } = size;
           const scale = width > 0 ? width / 1920 : 0.5;
-
-          const fontFamily = JSON.stringify(AppearanceState.fontFamily());
-          const captionSize = Math.max(
-            1,
-            AppearanceState.captionSize() * scale,
-          );
-          const finalizedSize = Math.max(
-            1,
-            AppearanceState.finalizedSize() * scale,
-          );
-          const captionWeight = Number(AppearanceState.fontWeight());
-          const lineHeight = AppearanceState.lineHeight();
-          const finalizedLineHeight = finalizedSize * lineHeight;
-          const captionLineHeight = captionSize * lineHeight;
-          const padding = AppearanceState.backgroundPadding() * scale;
-          const radius = AppearanceState.cornerRadius() * scale;
-          const pagePadding = AppearanceState.pagePadding() * scale;
-          const maxWidth = AppearanceState.maxWidth() * scale;
-          const horizontalOffset = AppearanceState.horizontalOffset() * scale;
-          const verticalOffset = AppearanceState.verticalOffset() * scale;
-          const backgroundOpacity = AppearanceState.backgroundOpacity() / 100;
-          const finalizedOpacity = AppearanceState.finalizedOpacity() / 100;
-          const textOpacity = AppearanceState.textOpacity() / 100;
-          const textColor = AppearanceState.textColor();
-          const backgroundColor = AppearanceState.backgroundColor();
-          const textShadow = AppearanceState.textShadow();
-          const alignment = AppearanceState.textAlignment();
-          const placement = AppearanceState.placement();
-          const finalizedCount = Math.max(
-            0,
-            Math.min(
-              AppearanceState.finalizedSegments(),
-              finalizedSamples.length,
-            ),
-          );
 
           const background = cx.createLinearGradient(0, 0, width, height);
           background.addColorStop(0, palette.faint);
@@ -166,163 +132,19 @@ export const AppearancePreviewCard = () => {
           cx.textBaseline = "middle";
           cx.fillText(viewportLabel, viewportX + 8, 23);
 
-          const captionFont = `${captionWeight} ${captionSize}px ${fontFamily}`;
-          const finalizedFont = `500 ${finalizedSize}px ${fontFamily}`;
-          const captionMaxWidth = Math.max(
-            0,
-            Math.min(maxWidth, width - pagePadding * 2),
-          );
-          const textMaxWidth = Math.max(1, captionMaxWidth - padding * 2);
-
-          const wrap = (text: string, font: string): string[] => {
-            cx.font = font;
-            const words = text.split(/\s+/).filter(Boolean);
-            const lines: string[] = [];
-            let line = "";
-
-            for (const word of words) {
-              const candidate = line ? `${line} ${word}` : word;
-              if (!line || cx.measureText(candidate).width <= textMaxWidth) {
-                line = candidate;
-              } else {
-                lines.push(line);
-                line = word;
-              }
-            }
-
-            if (line) {
-              lines.push(line);
-            }
-
-            return lines;
-          };
-
-          const finalizedLines = finalizedSamples
-            .slice(0, finalizedCount)
-            .flatMap((line) => wrap(line, finalizedFont));
-          const currentLines = wrap(currentSample, captionFont);
-
-          cx.font = finalizedFont;
-          const finalizedWidth = finalizedLines.reduce(
-            (widest, line) => Math.max(widest, cx.measureText(line).width),
-            0,
-          );
-          cx.font = captionFont;
-          const currentWidth = currentLines.reduce(
-            (widest, line) => Math.max(widest, cx.measureText(line).width),
-            0,
-          );
-
-          const contentWidth = Math.max(finalizedWidth, currentWidth);
-          const captionWidth = Math.min(
-            captionMaxWidth,
-            contentWidth + padding * 2,
-          );
-          const captionHeight =
-            finalizedLines.length * finalizedLineHeight +
-            currentLines.length * captionLineHeight +
-            padding * 2;
-
-          if (captionWidth <= 0 || captionHeight <= 0) {
-            return;
-          }
-
-          const minX = Math.min(pagePadding, width);
-          const maxX = Math.max(minX, width - pagePadding - captionWidth);
-          const captionX = Math.min(
-            Math.max((width - captionWidth) / 2 + horizontalOffset, minX),
-            maxX,
-          );
-          const rawY =
-            placement === "top"
-              ? verticalOffset
-              : placement === "center"
-                ? (height - captionHeight) / 2 + verticalOffset
-                : height - verticalOffset - captionHeight;
-          const captionY = Math.min(
-            Math.max(rawY, 0),
-            Math.max(0, height - captionHeight),
-          );
-
-          if (backgroundOpacity > 0) {
-            cx.save();
-            cx.globalAlpha = backgroundOpacity;
-            cx.shadowColor = "rgba(0,0,0,0.35)";
-            cx.shadowBlur = 16 * scale;
-            cx.shadowOffsetX = 0;
-            cx.shadowOffsetY = 4 * scale;
-            cx.beginPath();
-            cx.roundRect(
-              captionX,
-              captionY,
-              captionWidth,
-              captionHeight,
-              Math.min(radius, captionWidth / 2, captionHeight / 2),
-            );
-            cx.fillStyle = backgroundColor;
-            cx.fill();
-            cx.restore();
-          }
-
-          const textX =
-            alignment === "left"
-              ? captionX + padding
-              : alignment === "right"
-                ? captionX + captionWidth - padding
-                : captionX + captionWidth / 2;
-
-          const drawLines = (
-            lines: string[],
-            top: number,
-            font: string,
-            alpha: number,
-            lineStep: number,
-          ) => {
-            if (!lines.length) return;
-
-            cx.font = font;
-            cx.textAlign = alignment;
-            cx.textBaseline = "middle";
-            cx.fillStyle = textColor;
-            cx.globalAlpha = alpha;
-
-            if (textShadow) {
-              cx.shadowColor = "rgba(0,0,0,0.72)";
-              cx.shadowBlur = 4 * scale;
-              cx.shadowOffsetX = 0;
-              cx.shadowOffsetY = 1 * scale;
-            } else {
-              cx.shadowColor = "transparent";
-              cx.shadowBlur = 0;
-              cx.shadowOffsetX = 0;
-              cx.shadowOffsetY = 0;
-            }
-
-            for (const [index, line] of lines.entries()) {
-              cx.fillText(line, textX, top + index * lineStep + lineStep / 2);
-            }
-
-            cx.globalAlpha = 1;
-            cx.shadowColor = "transparent";
-            cx.shadowBlur = 0;
-            cx.shadowOffsetX = 0;
-            cx.shadowOffsetY = 0;
-          };
-
-          const textTop = captionY + padding;
-          drawLines(
-            finalizedLines,
-            textTop,
-            finalizedFont,
-            finalizedOpacity,
-            finalizedLineHeight,
-          );
-          drawLines(
-            currentLines,
-            textTop + finalizedLines.length * finalizedLineHeight,
-            captionFont,
-            textOpacity,
-            captionLineHeight,
+          const captionTheme = AppearanceState.theme();
+          paintCaptions(
+            cx,
+            size,
+            captionTheme,
+            {
+              finalized: finalizedSamples.slice(
+                0,
+                captionTheme.finalizedSegments,
+              ),
+              partial: currentSample,
+            },
+            { baseWidth: 1920 },
           );
         }}
       />

@@ -1,3 +1,9 @@
+import type {
+  CaptionFontWeight,
+  CaptionPlacement,
+  CaptionTextAlignment,
+  CaptionTheme,
+} from "@app/captions/theme";
 import {
   booleanSignal,
   colorSignal,
@@ -11,7 +17,6 @@ import {
   CAPTION_LINE_HEIGHTS,
   CAPTION_SIZES,
   DEFAULT_CAPTION_FONT_FAMILY,
-  FINALIZED_SIZES,
   MAX_FADE_DURATION,
   MAX_IDLE_DELAY,
   MAX_SEGMENT_COUNT,
@@ -20,11 +25,11 @@ import {
 } from "./appearance-constants";
 
 /** Supported caption font weights. */
-export type FontWeight = keyof typeof WEIGHT;
+export type FontWeight = CaptionFontWeight;
 /** Supported caption text alignments. */
-export type TextAlignment = keyof typeof ALIGNMENTS;
+export type TextAlignment = CaptionTextAlignment;
 /** Supported caption placements. */
-export type Placement = keyof typeof PLACEMENTS;
+export type Placement = CaptionPlacement;
 
 /** Namespaced NSH Storage key for an appearance property. */
 const storageKey = (property: string) => `polyglot.appearance.${property}`;
@@ -38,60 +43,13 @@ const segmentCounts = Array.from(
 );
 
 /** Persisted caption appearance values. */
-export type AppearanceValues = {
-  /** Caption font family name; defaults to the bundled font. */
-  fontFamily: string;
-  /** Partial caption size in px. */
-  captionSize: number;
-  /** Finalized caption size in px. */
-  finalizedSize: number;
-  /** Partial caption font weight. */
-  fontWeight: FontWeight;
-  /** Finalized text opacity in percent. */
-  finalizedOpacity: number;
-  /** Caption text color. */
-  textColor: string;
-  /** Caption background color. */
-  backgroundColor: string;
-  /** Caption text alignment. */
-  textAlignment: TextAlignment;
-  /** Caption placement. */
-  placement: Placement;
-  /** Maximum caption width in px. */
-  maxWidth: number;
-  /** Vertical offset in px. */
-  verticalOffset: number;
-  /** Horizontal offset in px. */
-  horizontalOffset: number;
-  /** Background padding in px. */
-  backgroundPadding: number;
-  /** Background corner radius in px. */
-  cornerRadius: number;
-  /** Horizontal page padding in px. */
-  pagePadding: number;
-  /** Finalized segments shown. */
-  finalizedSegments: number;
-  /** Line-height multiple. */
-  lineHeight: number;
-  /** Idle delay in seconds. */
-  idleDelay: number;
-  /** Fade duration in milliseconds. */
-  fadeDuration: number;
-  /** Partial text opacity in percent. */
-  textOpacity: number;
-  /** Background opacity in percent. */
-  backgroundOpacity: number;
-  /** Whether caption text uses a shadow. */
-  textShadow: boolean;
-};
+export type AppearanceValues = CaptionTheme;
 
 /** Curated default caption appearance. */
 export const DEFAULT_APPEARANCE: AppearanceValues = {
   fontFamily: DEFAULT_CAPTION_FONT_FAMILY,
   captionSize: 36,
-  finalizedSize: 30,
   fontWeight: "600",
-  finalizedOpacity: 75,
   textColor: "#FFFFFF",
   backgroundColor: "#000000",
   textAlignment: "center",
@@ -123,21 +81,10 @@ const properties = {
     DEFAULT_APPEARANCE.captionSize,
     CAPTION_SIZES,
   ),
-  finalizedSize: optionSignal<number>(
-    storageKey("finalizedSize"),
-    DEFAULT_APPEARANCE.finalizedSize,
-    FINALIZED_SIZES,
-  ),
   fontWeight: optionSignal<FontWeight>(
     storageKey("fontWeight"),
     DEFAULT_APPEARANCE.fontWeight,
     fontWeights,
-  ),
-  finalizedOpacity: numberSignal(
-    storageKey("finalizedOpacity"),
-    DEFAULT_APPEARANCE.finalizedOpacity,
-    0,
-    100,
   ),
   textColor: colorSignal(storageKey("textColor"), DEFAULT_APPEARANCE.textColor),
   backgroundColor: colorSignal(
@@ -237,10 +184,7 @@ const properties = {
 const actions = {
   updateFontFamily: (value: string) => properties.fontFamily.set(value),
   updateCaptionSize: (value: number) => properties.captionSize.set(value),
-  updateFinalizedSize: (value: number) => properties.finalizedSize.set(value),
   updateFontWeight: (value: FontWeight) => properties.fontWeight.set(value),
-  updateFinalizedOpacity: (value: number) =>
-    properties.finalizedOpacity.set(value),
   updateTextColor: (value: string) => properties.textColor.set(value),
   updateBackgroundColor: (value: string) =>
     properties.backgroundColor.set(value),
@@ -264,13 +208,34 @@ const actions = {
   updateBackgroundOpacity: (value: number) =>
     properties.backgroundOpacity.set(value),
   updateTextShadow: (value: boolean) => properties.textShadow.set(value),
+  /** The whole appearance configuration, as shared with the OBS overlay. */
+  theme: (): CaptionTheme => ({
+    fontFamily: properties.fontFamily(),
+    captionSize: properties.captionSize(),
+    fontWeight: properties.fontWeight(),
+    textColor: properties.textColor(),
+    backgroundColor: properties.backgroundColor(),
+    textAlignment: properties.textAlignment(),
+    placement: properties.placement(),
+    maxWidth: properties.maxWidth(),
+    verticalOffset: properties.verticalOffset(),
+    horizontalOffset: properties.horizontalOffset(),
+    backgroundPadding: properties.backgroundPadding(),
+    cornerRadius: properties.cornerRadius(),
+    pagePadding: properties.pagePadding(),
+    finalizedSegments: properties.finalizedSegments(),
+    lineHeight: properties.lineHeight(),
+    idleDelay: properties.idleDelay(),
+    fadeDuration: properties.fadeDuration(),
+    textOpacity: properties.textOpacity(),
+    backgroundOpacity: properties.backgroundOpacity(),
+    textShadow: properties.textShadow(),
+  }),
   resetAppearance: () =>
     batch(() => {
       properties.fontFamily.set(DEFAULT_APPEARANCE.fontFamily);
       properties.captionSize.set(DEFAULT_APPEARANCE.captionSize);
-      properties.finalizedSize.set(DEFAULT_APPEARANCE.finalizedSize);
       properties.fontWeight.set(DEFAULT_APPEARANCE.fontWeight);
-      properties.finalizedOpacity.set(DEFAULT_APPEARANCE.finalizedOpacity);
       properties.textColor.set(DEFAULT_APPEARANCE.textColor);
       properties.backgroundColor.set(DEFAULT_APPEARANCE.backgroundColor);
       properties.textAlignment.set(DEFAULT_APPEARANCE.textAlignment);

@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!**/*.md"],
+    "includes": ["**", "!**/*.md", "!ext/polyglot-native/assets/overlay.js"],
     "ignoreUnknown": false
   },
   "formatter": {
