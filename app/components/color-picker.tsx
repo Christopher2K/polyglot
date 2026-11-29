@@ -83,25 +83,14 @@ export const ColorPicker = (props: ColorPickerProps) => {
             thumbStyle={thumbStyle()}
             fillThumb
           />
-          <View style={{ width: "100%", gap: theme.spacing.sm }}>
-            <ColorSlider
-              channel="hue"
-              accessibilityLabel={`${picker.label ?? "Color"} hue`}
-              style={{ width: "100%", height: 20, paddingHorizontal: 10 }}
-              trackStyle={trackStyle()}
-              thumbStyle={thumbStyle()}
-              fillThumb
-            />
-            <ColorSlider
-              channel="alpha"
-              accessibilityLabel={`${picker.label ?? "Color"} opacity`}
-              checkerboardColor={colors().border}
-              style={{ width: "100%", height: 20, paddingHorizontal: 10 }}
-              trackStyle={trackStyle()}
-              thumbStyle={thumbStyle()}
-              fillThumb
-            />
-          </View>
+          <ColorSlider
+            channel="hue"
+            accessibilityLabel={`${picker.label ?? "Color"} hue`}
+            style={{ width: "100%", height: 20, paddingHorizontal: 10 }}
+            trackStyle={trackStyle()}
+            thumbStyle={thumbStyle()}
+            fillThumb
+          />
           <View
             style={{
               width: "100%",
