@@ -1,6 +1,6 @@
 import { Badge, Icon, SelectField, Typography } from "@app/components";
 import { theme, useThemeColors } from "@app/styles/theme";
-import { View } from "nsh";
+import { effect, View } from "nsh";
 import { Audio } from "polyglot-native";
 import {
   AVAILABLE_LANGUAGES,
@@ -8,6 +8,9 @@ import {
   LiveState,
 } from "../live-state";
 import { InputMeter } from "./input-meter";
+
+/** How often the meter reads the level the Rust capture publishes. */
+const LEVEL_POLL_MS = 100;
 
 const microphones = Audio.getAudioDevices().map((device) => {
   return {
@@ -26,6 +29,32 @@ const languages = Object.entries(AVAILABLE_LANGUAGES).map(([value, title]) => {
 /** Active-session microphone and language controls with static preview values. */
 export const TranslationSessionCard = () => {
   const colors = useThemeColors();
+
+  // Meter the selected device while this screen is up. Leaving the screen or
+  // switching device stops the stream; a live session will take over the same
+  // capture instead of opening a second one.
+  effect(() => {
+    const device = LiveState.selectedAudioInput();
+    if (!device) return;
+
+    try {
+      Audio.startInputMonitor(device.id);
+    } catch {
+      // Busy, unplugged, or not permitted: the meter stays at silence.
+      return;
+    }
+
+    const timer = setInterval(() => {
+      const level = Audio.getInputLevel();
+      LiveState.updateInputLevel(level === null ? null : Math.round(level));
+    }, LEVEL_POLL_MS);
+
+    return () => {
+      clearInterval(timer);
+      Audio.stopInputMonitor();
+      LiveState.updateInputLevel(null);
+    };
+  });
 
   return (
     <View
@@ -118,7 +147,7 @@ export const TranslationSessionCard = () => {
               }
             }}
           />
-          <InputMeter />
+          <InputMeter levelDb={LiveState.inputLevel()} />
         </View>
         <SelectField
           label="Speak in"

@@ -14,6 +14,7 @@ const properties = {
   ),
   inputLanguage: signal<LanguageCode>("fr"),
   outputLanguage: signal<LanguageCode>("en"),
+  inputLevel: signal<number | null>(null),
 } as const;
 
 const actions = {
@@ -23,6 +24,8 @@ const actions = {
     properties.outputLanguage.set(languageCode),
   updateAudioInput: (input: InputDevice) =>
     properties.selectedAudioInput.set(input),
+  updateInputLevel: (levelDb: number | null) =>
+    properties.inputLevel.set(levelDb),
 } as const;
 
 export const LiveState = {

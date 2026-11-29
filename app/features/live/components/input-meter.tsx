@@ -2,14 +2,31 @@ import { Typography } from "@app/components";
 import { theme, useThemeColors } from "@app/styles/theme";
 import { View } from "nsh";
 
-const segments = Array.from({ length: 16 }, (_, index) => index);
+/** Segments the meter is drawn with. */
+const SEGMENTS = 16;
 
-/** Static input-level meter properties. */
+/** The quietest level the meter reports, matching the Rust floor. */
+const FLOOR_DB = -60;
+
+const segments = Array.from({ length: SEGMENTS }, (_, index) => index);
+
+/** Input-level meter properties. */
 export type InputMeterProps = {
-  /** Number of illuminated segments. */
-  activeSegments?: number;
-  /** Formatted input level. */
-  value?: string;
+  /** Input level in dBFS (`-60…0`), or `null` while no meter runs. */
+  levelDb?: number | null;
+};
+
+/** Illuminated segments for `levelDb`. */
+const litSegments = (levelDb: number | null) =>
+  levelDb === null
+    ? 0
+    : Math.round(((levelDb - FLOOR_DB) / -FLOOR_DB) * SEGMENTS);
+
+/** The meter's readout: whole dBFS, or −∞ with no stream. */
+const readout = (levelDb: number | null) => {
+  if (levelDb === null) return "−∞ dB";
+  const rounded = Math.round(levelDb);
+  return `${rounded < 0 ? `−${-rounded}` : rounded} dB`;
 };
 
 /** Segmented microphone level readout for the session card. */
@@ -18,7 +35,7 @@ export const InputMeter = (props: InputMeterProps) => {
 
   return (
     <View
-      accessibilityLabel={`Microphone input level ${props.value ?? "−12 dB"}`}
+      accessibilityLabel={`Microphone input level ${readout(props.levelDb ?? null)}`}
       style={{
         flexDirection: "row",
         alignItems: "center",
@@ -43,7 +60,7 @@ export const InputMeter = (props: InputMeterProps) => {
               height: 4,
               borderRadius: 2,
               backgroundColor:
-                segment < (props.activeSegments ?? 8)
+                segment < litSegments(props.levelDb ?? null)
                   ? colors().live
                   : colors().border,
             }}
@@ -51,7 +68,7 @@ export const InputMeter = (props: InputMeterProps) => {
         ))}
       </View>
       <Typography variant="micro" family="mono" color="live">
-        {props.value ?? "−12 dB"}
+        {readout(props.levelDb ?? null)}
       </Typography>
     </View>
   );

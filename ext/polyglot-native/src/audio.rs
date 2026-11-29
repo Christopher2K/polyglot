@@ -1,15 +1,23 @@
 //! Capture devices, as TSX sees them: cpal's PipeWire host, with the device
 //! behind its synthetic `default_input` resolved through WirePlumber.
 
-use anyhow::Result;
+use std::sync::Mutex;
+
+use anyhow::{Result, anyhow};
 use cpal::traits::{DeviceTrait, HostTrait};
 use nsh_core::prelude::*;
+
+mod capture;
+mod level;
 
 #[cfg(target_os = "linux")]
 mod pipewire_default;
 
 /// cpal's synthetic input device, which follows the system default.
 const DEFAULT_INPUT_NODE: &str = "input_default";
+
+/// The meter stream, if one is open. One at a time: devices are shared.
+static MONITOR: Mutex<Option<capture::OpenStream>> = Mutex::new(None);
 
 /// One capture device, as TSX sees it.
 #[class]
@@ -99,6 +107,53 @@ impl Audio {
             })
             .collect())
     }
+
+    /// Starts level metering on the device `id`, replacing any other stream.
+    ///
+    /// Idempotent for the device already being metered, so the screen that
+    /// shows the meter can call it whenever its selection changes.
+    pub fn start_input_monitor(id: String) -> Result<()> {
+        let previous = {
+            let mut monitor = MONITOR.lock().unwrap();
+            let current = monitor.as_ref();
+            if current.is_some_and(|open| open.device_id() == id && open.is_running()) {
+                return Ok(());
+            }
+            monitor.take()
+        };
+        // Dropping a stream joins its worker thread: do it outside the lock.
+        drop(previous);
+
+        let device = find_device(&id)?;
+        let opened = capture::open(&device, id)?;
+        *MONITOR.lock().unwrap() = Some(opened);
+        Ok(())
+    }
+
+    /// Stops level metering, if it is running.
+    pub fn stop_input_monitor() {
+        let previous = MONITOR.lock().unwrap().take();
+        drop(previous);
+    }
+
+    /// The current input level in dBFS, from `-60` (silence) to `0` (full
+    /// scale), or `None` while no meter stream is running.
+    pub fn get_input_level() -> Option<f32> {
+        MONITOR
+            .lock()
+            .unwrap()
+            .as_ref()
+            .and_then(capture::OpenStream::level_db)
+    }
+}
+
+/// The enumerated device with `id`, resolved the same way
+/// [`Audio::get_audio_devices`] names them.
+fn find_device(id: &str) -> Result<cpal::Device> {
+    cpal::default_host()
+        .input_devices()?
+        .find(|device| device.id().is_ok_and(|device_id| device_id.id() == id))
+        .ok_or_else(|| anyhow!("no input device with id {id:?}"))
 }
 
 /// A device's display name, or `"unknown"` when PipeWire has none.
