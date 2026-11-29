@@ -18,6 +18,24 @@
       forEachSystem = nixpkgs.lib.genAttrs systems;
     in
     {
+      packages = forEachSystem (
+        system:
+        let
+          pkgs = nixpkgs.legacyPackages.${system};
+          release = if (builtins.readDir ./nix) ? "release.nix" then import ./nix/release.nix else null;
+        in
+        if system == "x86_64-linux" && release != null then
+          let
+            polyglot = pkgs.callPackage ./nix/package.nix { inherit release; };
+          in
+          {
+            inherit polyglot;
+            default = polyglot;
+          }
+        else
+          { }
+      );
+
       devShells = forEachSystem (
         system:
         let
@@ -36,6 +54,8 @@
               pkgs.rust-analyzer
               pkgs.nodejs_24
               pkgs.bun
+              pkgs.patchelf
+              pkgs.nixfmt
               nsh
             ]
             ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [

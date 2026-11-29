@@ -9,6 +9,7 @@ Last verified: 2026-11-28
 - Canvas ID: `50GAyynCCQ`
 - Desktop page: **Desktop controller** — `50GAyynCCQ:page1`
 - Component page: **Components** — `page-mwzk79rm`
+- Brand page: **Brand** — `--61yBlgdJ`
 
 Spacing uses the named scale `--spacing-xxs` (4 px), `--spacing-xs` (8 px), `--spacing-sm` (12 px), `--spacing-md` (16 px), `--spacing-lg` (20 px), `--spacing-xl` (24 px), `--spacing-xxl` (32 px), `--spacing-xxxl` (40 px), and `--spacing-xxxxl` (48 px). The TypeScript mirror supports dot access such as `theme.spacing.md`.
 
@@ -27,6 +28,15 @@ All controller frames are 1440 × 960.
 | Settings — Add organization key | `f5-ArlAWpJ` | — |
 
 The desktop shell has a fixed left navigation rail and a top bar containing global session status, Stop translation, and close-to-tray on the far right. Live status and Stop remain available on every primary section.
+
+The **Brand** page holds the production app icons at 1024 × 1024:
+
+| Asset | Frame ID | Repo file |
+| --- | --- | --- |
+| App icon — Light | `TE6O2zRfyp` | `app/assets/brand-logo.png` |
+| App icon — Dark | `6SstArn7Xq` | `app/assets/brand-logo-dark.png` |
+
+The icon keeps the 文 + A mark as vector paths on `--color-accent-soft`, with `--color-accent` for the mark and transparent corners outside a 224 px radius. Do not recreate the mark from text or a raster export; the frames contain the final paths.
 
 Other frames may belong to the user or other agents. Check ownership and recency with `get_canvas`; do not modify unrelated frames without a request.
 

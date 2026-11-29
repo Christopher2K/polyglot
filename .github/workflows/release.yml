@@ -1,0 +1,120 @@
+name: Release
+
+# Alpha release workflow: the Linux acceptance matrix is intentionally skipped.
+# The release gates and the published-Nix build are the release checks.
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build, tag, and publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@v32.1.0
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Cache Nix store
+        uses: nix-community/cache-nix-action@v7.0.2
+        with:
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('**/*.nix', '**/flake.lock') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-
+          gc-max-store-size-linux: 6G
+
+      - name: Install JavaScript dependencies
+        run: nix develop --command bun install --frozen-lockfile
+
+      - name: Prepare release
+        id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git checkout -B main
+          version="$(jq -r .version nsh.json)"
+          if ! printf '%s' "$version" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'; then
+            echo "nsh.json version '$version' is not semver" >&2
+            exit 1
+          fi
+          if git rev-parse --verify --quiet "refs/tags/v${version}" >/dev/null; then
+            echo "Tag v${version} already exists" >&2
+            exit 1
+          fi
+          if gh release view "v${version}" >/dev/null 2>&1; then
+            echo "Release v${version} already exists" >&2
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and verify the archive
+        run: |
+          set -euo pipefail
+          version="${{ steps.meta.outputs.version }}"
+          notes="notes/v${version}.md"
+          if [ ! -f "$notes" ]; then
+            notes="${RUNNER_TEMP}/polyglot-v${version}-notes.md"
+            previous="$(git describe --tags --abbrev=0 --match 'v*' HEAD 2>/dev/null || true)"
+            {
+              echo "# Polyglot v${version}"
+              echo
+              echo "## Changes"
+              if [ -n "$previous" ]; then
+                git log "${previous}..HEAD" --no-merges --pretty='- %s (%h)'
+              else
+                git log --no-merges --pretty='- %s (%h)'
+              fi
+            } > "$notes"
+          fi
+          nix develop --command bun run release build --notes "$notes"
+          nix develop --command bun run release verify
+
+      - name: Pin the artifact for Nix
+        run: |
+          set -euo pipefail
+          nix develop --command bun run release pin
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add nix/release.nix
+          if git diff --cached --quiet; then
+            echo "Nix pin already committed."
+          else
+            git commit -m "chore(release): pin v${{ steps.meta.outputs.version }} for Nix"
+            git push origin HEAD:main
+          fi
+
+      - name: Tag the release
+        run: nix develop --command bun run release tag --push
+
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="${{ steps.meta.outputs.version }}"
+          gh release create "v${version}" \
+            "dist/v${version}/polyglot-${version}-linux-x86_64.tar.gz" \
+            "dist/v${version}/SHA256SUMS" \
+            --title "Polyglot v${version}" \
+            --notes-file "dist/v${version}/release-notes.md" \
+            --verify-tag
+
+      - name: Verify the published Nix package
+        run: nix build .#polyglot

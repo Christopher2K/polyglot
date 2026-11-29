@@ -16,6 +16,11 @@ in
 
   packages = [
     pkgs.git
+    # Rewrites the packaged runner from the build host's loader to the
+    # portable glibc interpreter.
+    pkgs.patchelf
+    # Keeps Nix sources formatted in the same check CI runs.
+    pkgs.nixfmt
     nsh
   ]
   ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [

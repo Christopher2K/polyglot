@@ -4,6 +4,13 @@ node_modules/
 .nsh/
 target/
 
+# releases
+dist/
+
+# nix build results
+/result
+/result-*
+
 # Devenv
 .devenv*
 devenv.local.nix

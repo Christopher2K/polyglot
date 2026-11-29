@@ -8,7 +8,7 @@ use secrecy::{ExposeSecret, SecretString};
 use super::StorageState;
 
 /// The OS credential-store service namespace.
-const SERVICE: &str = "com.example.polyglot";
+const SERVICE: &str = "dev.christopher2k.polyglot";
 
 /// Entry names from the specification.
 const PROJECT_ENTRY: &str = "soniox-project-api-key";
