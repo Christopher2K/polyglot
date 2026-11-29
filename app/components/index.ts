@@ -21,6 +21,7 @@ export {
 export { Icon, type IconName, type IconProps } from "./icon";
 export { Logo, type LogoProps, type LogoVariant } from "./logo";
 export { ScreenContent, type ScreenContentProps } from "./screen-content";
+export { SecretField, type SecretFieldProps } from "./secret-field";
 export { SelectField, type SelectFieldProps } from "./select-field";
 export { SettingRow, type SettingRowProps } from "./setting-row";
 export { Sidebar } from "./sidebar";

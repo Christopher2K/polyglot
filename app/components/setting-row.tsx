@@ -48,7 +48,7 @@ export const SettingRow = (props: SettingRowProps) => {
         </Typography>
         <Typography
           variant="description"
-          style={{ marginTop: theme.spacing.xxs, numberOfLines: 1 }}
+          style={{ marginTop: theme.spacing.xxs, numberOfLines: 2 }}
         >
           {row.description}
         </Typography>
