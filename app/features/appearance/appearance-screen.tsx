@@ -14,7 +14,7 @@ import type { SliderValue } from "nsh/base";
 import type { ViewProps } from "nsh/types";
 import {
   ALIGNMENTS,
-  AVAILABLE_FONTS,
+  CAPTION_FONT_FAMILIES,
   CAPTION_LINE_HEIGHTS,
   CAPTION_SIZES,
   FINALIZED_SIZES,
@@ -27,10 +27,10 @@ import {
 import { AppearanceState } from "./appearance-state";
 import { AppearancePreviewCard } from "./components/appearance-preview-card";
 
-const fontFamilies = AVAILABLE_FONTS.map((font) => {
-  const family = font.name();
-  return { value: family, title: family };
-});
+const fontFamilies = CAPTION_FONT_FAMILIES.map((family) => ({
+  value: family,
+  title: family,
+}));
 
 const captionSizes = CAPTION_SIZES.map((size) => ({
   value: `${size}`,

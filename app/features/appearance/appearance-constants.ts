@@ -1,6 +1,23 @@
+import { theme } from "@app/styles/theme";
 import { Fonts } from "polyglot-native";
 
-export const AVAILABLE_FONTS = Fonts.getSystemFonts();
+/** Caption fonts bundled with the app and registered before first frame. */
+const bundledCaptionFonts = [
+  theme.typography.fontFamilies.mono,
+  theme.typography.fontFamilies.sans,
+] as const;
+
+/** Font families offered by the picker: bundled first, then system fonts. */
+export const CAPTION_FONT_FAMILIES = [
+  ...new Set([
+    ...bundledCaptionFonts,
+    ...Fonts.getSystemFonts().map((font) => font.name()),
+  ]),
+];
+
+/** Default caption font family; bundled, not read from the system. */
+export const DEFAULT_CAPTION_FONT_FAMILY = bundledCaptionFonts[0];
+
 export const CAPTION_SIZES = [
   24, 28, 30, 32, 34, 36, 40, 44, 48, 56, 64, 72,
 ] as const;
