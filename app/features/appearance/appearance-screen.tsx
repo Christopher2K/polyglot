@@ -12,19 +12,15 @@ import {
 import { theme } from "@app/styles/theme";
 import { View } from "nsh";
 import type { ViewProps } from "nsh/types";
+import { Fonts } from "polyglot-native";
 
-const fontFamilies = [
-  { value: "jetbrains-mono", title: "JetBrains Mono" },
-  { value: "geist", title: "Geist" },
-  { value: "geist-mono", title: "Geist Mono" },
-  { value: "inter", title: "Inter" },
-  { value: "ibm-plex-mono", title: "IBM Plex Mono" },
-  { value: "fira-code", title: "Fira Code" },
-  { value: "roboto-mono", title: "Roboto Mono" },
-  { value: "open-sans", title: "Open Sans" },
-  { value: "lato", title: "Lato" },
-  { value: "manrope", title: "Manrope" },
-];
+const fontFamilies = Fonts.getSystemFonts().map((font) => {
+  return {
+    value: font.name(),
+    title: font.name(),
+  };
+});
+
 const captionSizes = [24, 28, 30, 32, 34, 36, 40, 44, 48, 56, 64, 72].map(
   (size) => ({ value: `${size}`, title: `${size} px` }),
 );

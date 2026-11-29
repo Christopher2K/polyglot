@@ -1,8 +1,8 @@
 import { Sidebar, Topbar } from "@app/components";
+import { AppearanceScreen } from "@app/features/appearance/appearance-screen";
 import { LiveScreen } from "@app/features/live/live-screen";
+import { SettingsScreen } from "@app/features/settings/settings-screen";
 import { activeTab, type Tab } from "@app/routing";
-import { AppearanceScreen } from "@app/screens/appearance-screen";
-import { SettingsScreen } from "@app/screens/settings-screen";
 import { useThemeColors } from "@app/styles/theme";
 import { mount, View } from "nsh";
 import { Window } from "nsh/desktop";
