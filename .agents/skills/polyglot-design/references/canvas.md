@@ -23,6 +23,8 @@ All controller frames are 1440 × 960.
 | Live | `AVDtojjvJe` | `FK-OijOOVR` |
 | Appearance | `OKV025iAsb` | `m7zQ5OWYMG` |
 | Settings | `RNZm2AmUkl` | `gdvVteRwAb` |
+| Settings — Add project key | — | `2uLR2qzvgu` |
+| Settings — Add organization key | `f5-ArlAWpJ` | — |
 
 The desktop shell has a fixed left navigation rail and a top bar containing global session status, Stop translation, and close-to-tray on the far right. Live status and Stop remain available on every primary section.
 
@@ -32,7 +34,7 @@ Other frames may belong to the user or other agents. Check ownership and recency
 
 - Actions: `Button`, `IconButton`, `Toggle`
 - Status and navigation: `Badge`, `NavItem`, `Sidebar`, `Topbar`
-- Composition: `Card`, `SettingRow`
+- Composition: `Card`, `SettingRow`, `CredentialDialog`
 - Controls: `SelectField`, `TextField`, `SliderField`, `ColorField`
 
 Compose these with `<doop-use>`. The sidebar navigation uses `NavItem` instances for Live, Appearance, and Settings.
@@ -52,6 +54,7 @@ Key color roles include:
 - Text: `--color-ink`, `--color-muted`, `--color-faint`
 - Accent: `--color-accent`, `--color-accent-hover`, `--color-accent-soft`, `--color-on-accent`
 - State: `--color-live`, `--color-live-soft`, `--color-warning`, `--color-warning-soft`, `--color-danger`
+- Overlay: `--color-scrim` dims the controller behind a modal
 - OBS sample: `--color-caption-bg`, `--color-caption-bg-base`, `--color-caption-text`
 
 Light is the default token theme; dark is named `dark`. The OBS caption sample keeps white caption text over its translucent dark background regardless of the controller theme. Appearance color fields display token names, and `--color-caption-bg-base` represents the base background before the separate opacity setting.
@@ -68,4 +71,4 @@ Sample-only shared-Canvas preview; local font import; caption/finalized typograp
 
 ### Settings
 
-Project and organization credential configured states without secret read-back, Soniox balance and refresh metadata, loopback server address/port and health, caption cleanup behavior, and local privacy guarantees.
+Project and organization credential configured states without secret read-back, the centered add/replace credential modal with masked entry and keychain or session-only messaging, inline removal confirmation, Soniox balance and refresh metadata, loopback server address/port and health, caption cleanup behavior, and local privacy guarantees.
