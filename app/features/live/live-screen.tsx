@@ -48,18 +48,18 @@ export const LiveScreen = () => (
       }}
     >
       <CaptionPreviewCard
+        testID="original-caption-card"
         title="Original transcription"
         description={`${languageName(LiveState.inputLanguage())} · source speech`}
         finalized={LiveState.session().originalFinalized}
         partial={LiveState.session().originalPartial}
         placeholder={placeholder()}
-        footerLeft={finalizedLabel(
-          LiveState.session().originalFinalized.length,
-        )}
+        footerLeft={finalizedLabel(LiveState.session().originalFinalizedTotal)}
         footerRight={`${LiveState.inputLanguage().toUpperCase()} · 16 kHz`}
         actions={<Badge label="Original" tone="neutral" dot={false} />}
       />
       <CaptionPreviewCard
+        testID="translated-caption-card"
         title="Translated captions"
         description={`${languageName(LiveState.outputLanguage())} · translated captions`}
         finalized={LiveState.session().translatedFinalized}

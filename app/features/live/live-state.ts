@@ -24,8 +24,10 @@ const stoppedSnapshot: TranslationSnapshot = {
   inputLanguage: "fr",
   outputLanguage: "en",
   originalFinalized: [],
+  originalFinalizedTotal: 0,
   originalPartial: "",
   translatedFinalized: [],
+  translatedFinalizedTotal: 0,
   translatedPartial: "",
   startedAtMs: null,
 };
@@ -44,6 +46,8 @@ const sameSnapshot = (left: TranslationSnapshot, right: TranslationSnapshot) =>
   left.originalPartial === right.originalPartial &&
   left.translatedPartial === right.translatedPartial &&
   left.startedAtMs === right.startedAtMs &&
+  left.originalFinalizedTotal === right.originalFinalizedTotal &&
+  left.translatedFinalizedTotal === right.translatedFinalizedTotal &&
   sameSegments(left.originalFinalized, right.originalFinalized) &&
   sameSegments(left.translatedFinalized, right.translatedFinalized);
 

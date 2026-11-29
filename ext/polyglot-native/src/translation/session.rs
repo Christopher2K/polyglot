@@ -10,8 +10,8 @@ use tokio_tungstenite::tungstenite::Message;
 
 use super::text::{CaptionWindows, TokenText};
 use super::{
-    SAMPLE_RATE, SessionControl, TranslationFailure, TranslationStatus, client, finish, mark_live,
-    publish,
+    SAMPLE_RATE, SessionControl, TranslationFailure, TranslationStatus, clear_epoch, client,
+    finish, mark_live, publish,
 };
 use crate::secrets::{CredentialError, project_key};
 
@@ -107,6 +107,7 @@ pub(crate) async fn run(
 
     let mut encoder = Encoder::new(source_rate);
     let mut windows = CaptionWindows::default();
+    let mut cleared = clear_epoch();
     let mut watch = tokio::time::interval(WATCH_INTERVAL);
     watch.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
 
@@ -142,8 +143,15 @@ pub(crate) async fn run(
                 match message {
                     Some(Ok(Message::Text(payload))) => match parse(payload.as_str()) {
                         Parsed::Tokens(tokens) => {
+                            // Clear may have run while the response was read:
+                            // drop what this session kept before adding to it.
+                            let current = clear_epoch();
+                            if current != cleared {
+                                windows = CaptionWindows::default();
+                                cleared = current;
+                            }
                             consume(&tokens, &mut windows);
-                            publish(epoch, &windows);
+                            publish(epoch, &windows, cleared);
                         }
                         Parsed::Finished => break Exit::Ended,
                         Parsed::Failure(failure) => break Exit::Failed(failure),

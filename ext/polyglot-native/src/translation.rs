@@ -83,10 +83,16 @@ pub struct TranslationSnapshot {
     pub output_language: String,
     /// Completed source segments, oldest first.
     pub original_finalized: Vec<String>,
+    /// Every source segment finalized in this session, including ones the
+    /// bounded window has dropped.
+    pub original_finalized_total: usize,
     /// The source text still being recognized.
     pub original_partial: String,
     /// Completed translated segments, oldest first.
     pub translated_finalized: Vec<String>,
+    /// Every translated segment finalized in this session, including ones
+    /// the bounded window has dropped.
+    pub translated_finalized_total: usize,
     /// The translated text still being produced.
     pub translated_partial: String,
     /// When the session went live, in Unix milliseconds.
@@ -127,6 +133,7 @@ impl SessionControl {
 static STATE: OnceLock<Mutex<TranslationSnapshot>> = OnceLock::new();
 static CONTROL: OnceLock<Mutex<Option<Arc<SessionControl>>>> = OnceLock::new();
 static EPOCH: AtomicU64 = AtomicU64::new(0);
+static CLEAR_EPOCH: AtomicU64 = AtomicU64::new(0);
 
 fn state() -> &'static Mutex<TranslationSnapshot> {
     STATE.get_or_init(|| Mutex::new(TranslationSnapshot::default()))
@@ -147,6 +154,11 @@ pub(crate) fn is_current(epoch: u64) -> bool {
     EPOCH.load(Ordering::SeqCst) == epoch
 }
 
+/// The number of Clear actions so far, so a session can drop what it kept.
+pub(crate) fn clear_epoch() -> u64 {
+    CLEAR_EPOCH.load(Ordering::SeqCst)
+}
+
 /// Moves the current session live once audio can flow.
 pub(crate) fn mark_live(epoch: u64) -> bool {
     let mut current = state().lock().unwrap();
@@ -158,18 +170,34 @@ pub(crate) fn mark_live(epoch: u64) -> bool {
     true
 }
 
-/// Replaces both previews with the windows a provider response produced.
-pub(crate) fn publish(epoch: u64, windows: &CaptionWindows) {
+/// Replaces both previews with the windows a provider response produced,
+/// unless Clear happened after the response was read.
+pub(crate) fn publish(epoch: u64, windows: &CaptionWindows, cleared: u64) {
     let mut current = state().lock().unwrap();
     if !is_current(epoch) || current.status == TranslationStatus::Stopped {
+        return;
+    }
+    if clear_epoch() != cleared {
         return;
     }
     let (original_finalized, original_partial) = windows.original();
     let (translated_finalized, translated_partial) = windows.translated();
     current.original_finalized = original_finalized;
+    current.original_finalized_total = windows.original_total();
     current.original_partial = original_partial;
     current.translated_finalized = translated_finalized;
+    current.translated_finalized_total = windows.translated_total();
     current.translated_partial = translated_partial;
+}
+
+/// Drops both bounded previews and their session counters.
+fn clear_previews(current: &mut TranslationSnapshot) {
+    current.original_finalized.clear();
+    current.original_partial.clear();
+    current.translated_finalized.clear();
+    current.translated_partial.clear();
+    current.original_finalized_total = 0;
+    current.translated_finalized_total = 0;
 }
 
 /// Settles the session and clears both previews, as every terminal
@@ -182,10 +210,7 @@ pub(crate) fn finish(epoch: u64, status: TranslationStatus, failure: Option<Tran
     current.status = status;
     current.failure = failure;
     current.started_at_ms = None;
-    current.original_finalized.clear();
-    current.original_partial.clear();
-    current.translated_finalized.clear();
-    current.translated_partial.clear();
+    clear_previews(&mut current);
 }
 
 /// Live Soniox translation, started and stopped by the controller.
@@ -216,10 +241,7 @@ impl Translation {
             current.output_language = output_language.clone();
             current.failure = None;
             current.started_at_ms = None;
-            current.original_finalized.clear();
-            current.original_partial.clear();
-            current.translated_finalized.clear();
-            current.translated_partial.clear();
+            clear_previews(&mut current);
 
             if input_language == output_language {
                 current.status = TranslationStatus::Error;
@@ -262,12 +284,10 @@ impl Translation {
         }
     }
 
-    /// Clears both previews without stopping capture.
+    /// Clears both previews and their counters without stopping capture.
     pub fn clear() {
+        CLEAR_EPOCH.fetch_add(1, Ordering::SeqCst);
         let mut current = state().lock().unwrap();
-        current.original_finalized.clear();
-        current.original_partial.clear();
-        current.translated_finalized.clear();
-        current.translated_partial.clear();
+        clear_previews(&mut current);
     }
 }

@@ -16,6 +16,8 @@ const MAX_PARTIAL_CHARS: usize = 400;
 #[derive(Debug, Default)]
 struct Window {
     finalized: Vec<String>,
+    /// Every segment this session closed, including those dropped below.
+    total: usize,
     /// Final tokens not yet closed into a segment.
     current: String,
     /// The latest response's non-final tokens.
@@ -81,6 +83,7 @@ impl Window {
             return;
         }
         self.finalized.push(segment);
+        self.total += 1;
         if self.finalized.len() > MAX_SEGMENTS {
             self.finalized.remove(0);
         }
@@ -89,6 +92,11 @@ impl Window {
     /// The completed segments, oldest first.
     fn finalized(&self) -> Vec<String> {
         self.finalized.clone()
+    }
+
+    /// Every segment this session closed, including dropped ones.
+    fn total(&self) -> usize {
+        self.total
     }
 
     /// The final text not yet closed plus the current provisional text.
@@ -147,5 +155,15 @@ impl CaptionWindows {
     /// The translated preview: completed segments and in-progress text.
     pub(crate) fn translated(&self) -> (Vec<String>, String) {
         (self.translated.finalized(), self.translated.partial())
+    }
+
+    /// Every source segment this session closed, including dropped ones.
+    pub(crate) fn original_total(&self) -> usize {
+        self.original.total()
+    }
+
+    /// Every translated segment this session closed, including dropped ones.
+    pub(crate) fn translated_total(&self) -> usize {
+        self.translated.total()
     }
 }
