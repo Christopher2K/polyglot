@@ -1,7 +1,7 @@
 import { split, View } from "nsh";
 import type { StyleProp, ViewProps, ViewStyle } from "nsh/types";
 import { theme, useThemeColors } from "../styles/theme";
-import { Badge } from "./badge";
+import { Badge, type BadgeTone } from "./badge";
 import { Button, IconButton } from "./button";
 import { Typography } from "./typography";
 
@@ -12,8 +12,14 @@ export type TopbarProps = Omit<ViewProps, "style" | "children"> & {
   /** Active section description. */
   subtitle: string;
   /** Textual global session state. */
-  sessionLabel?: string;
-  /** Optional Stop action; not connected by the UI-only shell. */
+  sessionLabel: string;
+  /** Semantic treatment for the session state. */
+  sessionTone?: BadgeTone;
+  /** Whether to offer the global Stop action. */
+  showStop?: boolean;
+  /** Whether the Stop action is waiting on a session that is closing. */
+  stopDisabled?: boolean;
+  /** Stops the active translation session. */
   onStop?: () => void;
   /** Optional close action; not connected by the UI-only shell. */
   onClose?: () => void;
@@ -27,6 +33,9 @@ export const Topbar = (props: TopbarProps) => {
     "title",
     "subtitle",
     "sessionLabel",
+    "sessionTone",
+    "showStop",
+    "stopDisabled",
     "onStop",
     "onClose",
     "style",
@@ -67,13 +76,19 @@ export const Topbar = (props: TopbarProps) => {
           gap: theme.spacing.md,
         }}
       >
-        <Badge label={topbar.sessionLabel ?? "Live · French → English"} />
-        <Button
-          label="Stop translation"
-          tone="secondary"
-          size="sm"
-          onPress={topbar.onStop}
+        <Badge
+          label={topbar.sessionLabel}
+          tone={topbar.sessionTone ?? "neutral"}
         />
+        <If when={topbar.showStop ?? false}>
+          <Button
+            label={topbar.stopDisabled ? "Stopping…" : "Stop translation"}
+            tone="secondary"
+            size="sm"
+            disabled={topbar.stopDisabled}
+            onPress={topbar.onStop}
+          />
+        </If>
         <View
           style={{
             width: 1,

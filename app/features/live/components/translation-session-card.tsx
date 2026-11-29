@@ -1,12 +1,15 @@
-import { Badge, Icon, SelectField, Typography } from "@app/components";
+import { Badge, Button, Icon, SelectField, Typography } from "@app/components";
+import { switchTab } from "@app/routing";
 import { theme, useThemeColors } from "@app/styles/theme";
 import { effect, View } from "nsh";
-import { Audio } from "polyglot-native";
+import { Audio, type TranslationFailure } from "polyglot-native";
 import {
   AVAILABLE_LANGUAGES,
   type LanguageCode,
   LiveState,
+  languageName,
 } from "../live-state";
+import { failureMessage, locksSettings, sessionBadge } from "../session-status";
 import { InputMeter } from "./input-meter";
 
 /** How often the meter reads the level the Rust capture publishes. */
@@ -26,15 +29,19 @@ const languages = Object.entries(AVAILABLE_LANGUAGES).map(([value, title]) => {
   };
 });
 
-/** Active-session microphone and language controls with static preview values. */
+/** Active-session microphone and language controls. */
 export const TranslationSessionCard = () => {
   const colors = useThemeColors();
 
   // Meter the selected device while this screen is up. Leaving the screen or
-  // switching device stops the stream; a live session will take over the same
-  // capture instead of opening a second one.
+  // switching device stops the stream; a live session owns the same capture
+  // instead of opening a second one. The session status is a dependency so
+  // the meter returns once the translation releases the device.
   effect(() => {
     const device = LiveState.selectedAudioInput();
+    const status = LiveState.session().status;
+    const locked = locksSettings(status);
+
     if (!device) return;
 
     try {
@@ -51,10 +58,30 @@ export const TranslationSessionCard = () => {
 
     return () => {
       clearInterval(timer);
-      Audio.stopInputMonitor();
+      if (!locked) {
+        Audio.stopInputMonitor();
+      }
       LiveState.updateInputLevel(null);
     };
   });
+
+  const status = () => LiveState.session().status;
+  const locked = () => locksSettings(status());
+  const input = () => languageName(LiveState.inputLanguage());
+  const output = () => languageName(LiveState.outputLanguage());
+  const failure = () => LiveState.session().failure ?? null;
+  const sameLanguage = () =>
+    LiveState.inputLanguage() === LiveState.outputLanguage();
+
+  const description = () => {
+    if (sameLanguage()) {
+      return "Choose a different language for viewers to start translation.";
+    }
+    if (locked()) {
+      return "Microphone and language settings are locked while you're live.";
+    }
+    return "Choose the microphone and languages, then start translation.";
+  };
 
   return (
     <View
@@ -104,14 +131,48 @@ export const TranslationSessionCard = () => {
               variant="title"
               style={{ marginBottom: theme.spacing.xxs }}
             >
-              French to English
+              {input()} to {output()}
             </Typography>
-            <Typography variant="description">
-              Microphone and language settings are locked while you’re live.
-            </Typography>
+            <Typography variant="description">{description()}</Typography>
           </View>
         </View>
-        <Badge label="Soniox connected" />
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: theme.spacing.sm,
+          }}
+        >
+          <Badge
+            label={sessionBadge(status()).label}
+            tone={sessionBadge(status()).tone}
+          />
+          <If when={status() === "live"}>
+            <Button
+              label="Stop translation"
+              icon="stop"
+              tone="secondary"
+              onPress={LiveState.stopSession}
+            />
+          </If>
+          <If when={status() === "stopping"}>
+            <Button label="Stopping…" tone="secondary" disabled />
+          </If>
+          <If when={status() === "starting"}>
+            <Button label="Starting…" tone="primary" disabled />
+          </If>
+          <If when={status() === "stopped" || status() === "error"}>
+            <Button
+              label="Start translation"
+              icon="play"
+              tone="primary"
+              disabled={
+                sameLanguage() || LiveState.selectedAudioInput() === null
+              }
+              onPress={LiveState.startSession}
+            />
+          </If>
+        </View>
       </View>
 
       <View
@@ -135,6 +196,7 @@ export const TranslationSessionCard = () => {
             label="Microphone"
             items={microphones}
             value={LiveState.selectedAudioInput()?.name}
+            disabled={locked()}
             onChange={({ value }) => {
               if (value) {
                 const audioInput = Audio.getAudioDevices().find(
@@ -153,6 +215,7 @@ export const TranslationSessionCard = () => {
           label="Speak in"
           items={languages}
           value={LiveState.inputLanguage()}
+          disabled={locked()}
           onChange={({ value }) => {
             if (value) {
               LiveState.updateInputLanguage(value as LanguageCode);
@@ -163,6 +226,7 @@ export const TranslationSessionCard = () => {
           label="Viewers read in"
           items={languages}
           value={LiveState.outputLanguage()}
+          disabled={locked()}
           onChange={({ value }) => {
             if (value) {
               LiveState.updateOutputLanguage(value as LanguageCode);
@@ -170,6 +234,52 @@ export const TranslationSessionCard = () => {
           }}
         />
       </View>
+
+      <If when={failure() !== null}>
+        <View
+          testID="translation-session-error"
+          style={{
+            flexDirection: "row",
+            alignItems: "flex-start",
+            gap: theme.spacing.xs,
+            marginTop: theme.spacing.md,
+            padding: theme.spacing.sm,
+            borderWidth: 1,
+            borderStyle: "solid",
+            borderColor: colors().warning,
+            borderRadius: theme.radii[8],
+            backgroundColor: colors().warningSoft,
+          }}
+        >
+          <Icon
+            name="warning-circle"
+            size={16}
+            style={{ marginTop: 1, tintColor: colors().warning }}
+          />
+          <Typography variant="caption" color="warning" style={{ flex: 1 }}>
+            {failure() === null
+              ? ""
+              : failureMessage(failure() as TranslationFailure)}
+          </Typography>
+          <If
+            when={
+              failure() === "missingKey" ||
+              failure() === "storageLocked" ||
+              failure() === "storageUnavailable" ||
+              failure() === "invalidKey" ||
+              failure() === "permission" ||
+              failure() === "billing"
+            }
+          >
+            <Button
+              label="Open settings"
+              tone="ghost"
+              size="sm"
+              onPress={() => switchTab("settings")}
+            />
+          </If>
+        </View>
+      </If>
     </View>
   );
 };

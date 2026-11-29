@@ -6,6 +6,7 @@ use std::sync::Mutex;
 use anyhow::{Result, anyhow};
 use cpal::traits::{DeviceTrait, HostTrait};
 use nsh_core::prelude::*;
+use tokio::sync::mpsc;
 
 mod capture;
 mod level;
@@ -16,8 +17,9 @@ mod pipewire_default;
 /// cpal's synthetic input device, which follows the system default.
 const DEFAULT_INPUT_NODE: &str = "input_default";
 
-/// The meter stream, if one is open. One at a time: devices are shared.
-static MONITOR: Mutex<Option<capture::OpenStream>> = Mutex::new(None);
+/// The open capture stream, if one is running. One at a time: devices are
+/// shared, and a translation session takes over the meter's stream.
+static CAPTURE: Mutex<Option<capture::OpenStream>> = Mutex::new(None);
 
 /// One capture device, as TSX sees it.
 #[class]
@@ -111,40 +113,91 @@ impl Audio {
     /// Starts level metering on the device `id`, replacing any other stream.
     ///
     /// Idempotent for the device already being metered, so the screen that
-    /// shows the meter can call it whenever its selection changes.
+    /// shows the meter can call it whenever its selection changes. A stream a
+    /// translation session owns is never replaced.
     pub fn start_input_monitor(id: String) -> Result<()> {
         let previous = {
-            let mut monitor = MONITOR.lock().unwrap();
-            let current = monitor.as_ref();
-            if current.is_some_and(|open| open.device_id() == id && open.is_running()) {
+            let mut capture = CAPTURE.lock().unwrap();
+            if let Some(current) = capture.as_ref()
+                && current.is_running()
+                && (current.has_sink() || current.device_id() == id)
+            {
                 return Ok(());
             }
-            monitor.take()
+            capture.take()
         };
         // Dropping a stream joins its worker thread: do it outside the lock.
         drop(previous);
 
         let device = find_device(&id)?;
-        let opened = capture::open(&device, id)?;
-        *MONITOR.lock().unwrap() = Some(opened);
+        let opened = capture::open(&device, id, None)?;
+        *CAPTURE.lock().unwrap() = Some(opened);
         Ok(())
     }
 
     /// Stops level metering, if it is running.
+    ///
+    /// A translation session's stream keeps running: the session stops it.
     pub fn stop_input_monitor() {
-        let previous = MONITOR.lock().unwrap().take();
+        let previous = {
+            let mut capture = CAPTURE.lock().unwrap();
+            if capture.as_ref().is_some_and(capture::OpenStream::has_sink) {
+                return;
+            }
+            capture.take()
+        };
         drop(previous);
     }
 
     /// The current input level in dBFS, from `-60` (silence) to `0` (full
     /// scale), or `None` while no meter stream is running.
     pub fn get_input_level() -> Option<f32> {
-        MONITOR
+        CAPTURE
             .lock()
             .unwrap()
             .as_ref()
             .and_then(capture::OpenStream::level_db)
     }
+}
+
+/// What a translation session needs to read its capture stream.
+pub(crate) struct CaptureFormat {
+    /// The device's capture rate in Hz.
+    pub(crate) sample_rate: u32,
+}
+
+/// Takes over capture on `id` for a translation session, feeding `sink` mono
+/// blocks at the device's rate.
+pub(crate) fn start_session_capture(
+    id: &str,
+    sink: mpsc::Sender<Vec<f32>>,
+) -> Result<CaptureFormat> {
+    let previous = CAPTURE.lock().unwrap().take();
+    // Dropping a stream joins its worker thread: do it outside the lock.
+    drop(previous);
+
+    let device = find_device(id)?;
+    let opened = capture::open(&device, id.to_owned(), Some(sink))?;
+    let format = CaptureFormat {
+        sample_rate: opened.sample_rate(),
+    };
+    *CAPTURE.lock().unwrap() = Some(opened);
+    Ok(format)
+}
+
+/// Stops the translation session's capture stream, if it is open.
+pub(crate) fn stop_session_capture() {
+    let previous = CAPTURE.lock().unwrap().take();
+    drop(previous);
+}
+
+/// Whether the session's capture stream is still delivering audio.
+pub(crate) fn session_capture_running() -> bool {
+    CAPTURE
+        .lock()
+        .unwrap()
+        .as_ref()
+        .is_some_and(capture::OpenStream::is_running)
 }
 
 /// The enumerated device with `id`, resolved the same way

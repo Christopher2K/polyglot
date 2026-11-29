@@ -1,8 +1,8 @@
-//! The capture stream behind the input meter.
+//! The capture stream behind the input meter and a live translation session.
 //!
-//! `open` is the only place a cpal input stream is built, so the Soniox
-//! session can later take over the same `LevelTap` instead of opening a
-//! second microphone on the same device.
+//! `open` is the only place a cpal input stream is built. The meter opens it
+//! without a sink; a translation session opens the same device with a sink so
+//! the meter keeps reading the level while its PCM leaves for Soniox.
 
 use std::{
     sync::{
@@ -14,11 +14,19 @@ use std::{
 
 use anyhow::{Result, anyhow};
 use cpal::{
-    FromSample, SampleFormat, SizedSample, Stream, StreamConfig,
+    FromSample, Sample, SampleFormat, SizedSample, Stream, StreamConfig,
     traits::{DeviceTrait, StreamTrait},
 };
+use tokio::sync::mpsc;
 
 use super::level;
+
+/// Where a translation session receives captured audio.
+///
+/// Blocks are mono and arrive at the device's own rate; the session resamples
+/// them to Soniox's 16 kHz. A full queue drops the block rather than stalling
+/// the real-time callback.
+pub(crate) type PcmSink = mpsc::Sender<Vec<f32>>;
 
 /// What the audio callback publishes, and the getter reads.
 pub(crate) struct LevelTap {
@@ -65,6 +73,10 @@ pub(crate) struct OpenStream {
     /// The id [`super::Audio::get_audio_devices`] gave the device.
     id: String,
     tap: Arc<LevelTap>,
+    /// Whether a translation session owns this stream's audio.
+    has_sink: bool,
+    /// The device's capture rate in Hz.
+    sample_rate: u32,
     /// Dropping this stops capture.
     _stream: Stream,
 }
@@ -79,6 +91,16 @@ impl OpenStream {
         self.tap.running.load(Ordering::Relaxed)
     }
 
+    /// Whether this stream feeds a translation session.
+    pub(crate) fn has_sink(&self) -> bool {
+        self.has_sink
+    }
+
+    /// The device's capture rate in Hz.
+    pub(crate) fn sample_rate(&self) -> u32 {
+        self.sample_rate
+    }
+
     pub(crate) fn level_db(&self) -> Option<f32> {
         self.tap.level_db()
     }
@@ -90,25 +112,27 @@ impl Drop for OpenStream {
     }
 }
 
-/// Opens `device` for level metering, at the format it prefers.
-pub(crate) fn open(device: &cpal::Device, id: String) -> Result<OpenStream> {
+/// Opens `device` at the format it prefers, optionally feeding `sink`.
+pub(crate) fn open(device: &cpal::Device, id: String, sink: Option<PcmSink>) -> Result<OpenStream> {
     let supported = device.default_input_config()?;
     let config = supported.config();
     let tap = Arc::new(LevelTap::new());
+    let has_sink = sink.is_some();
 
     // Level metering does not care about rate or channel count: every sample
-    // counts in the same power average. Only the sample type has to match.
+    // counts in the same power average. A translation sink is downmixed to
+    // mono and resampled downstream, so only the sample type has to match.
     let stream = match supported.sample_format() {
-        SampleFormat::F32 => build::<f32>(device, config, tap.clone())?,
-        SampleFormat::F64 => build::<f64>(device, config, tap.clone())?,
-        SampleFormat::I8 => build::<i8>(device, config, tap.clone())?,
-        SampleFormat::I16 => build::<i16>(device, config, tap.clone())?,
-        SampleFormat::I32 => build::<i32>(device, config, tap.clone())?,
-        SampleFormat::I64 => build::<i64>(device, config, tap.clone())?,
-        SampleFormat::U8 => build::<u8>(device, config, tap.clone())?,
-        SampleFormat::U16 => build::<u16>(device, config, tap.clone())?,
-        SampleFormat::U32 => build::<u32>(device, config, tap.clone())?,
-        SampleFormat::U64 => build::<u64>(device, config, tap.clone())?,
+        SampleFormat::F32 => build::<f32>(device, config, tap.clone(), sink)?,
+        SampleFormat::F64 => build::<f64>(device, config, tap.clone(), sink)?,
+        SampleFormat::I8 => build::<i8>(device, config, tap.clone(), sink)?,
+        SampleFormat::I16 => build::<i16>(device, config, tap.clone(), sink)?,
+        SampleFormat::I32 => build::<i32>(device, config, tap.clone(), sink)?,
+        SampleFormat::I64 => build::<i64>(device, config, tap.clone(), sink)?,
+        SampleFormat::U8 => build::<u8>(device, config, tap.clone(), sink)?,
+        SampleFormat::U16 => build::<u16>(device, config, tap.clone(), sink)?,
+        SampleFormat::U32 => build::<u32>(device, config, tap.clone(), sink)?,
+        SampleFormat::U64 => build::<u64>(device, config, tap.clone(), sink)?,
         other => {
             return Err(anyhow!(
                 "input device reports an unsupported sample format: {other:?}"
@@ -120,20 +144,43 @@ pub(crate) fn open(device: &cpal::Device, id: String) -> Result<OpenStream> {
     Ok(OpenStream {
         id,
         tap,
+        has_sink,
+        sample_rate: config.sample_rate,
         _stream: stream,
     })
 }
 
-/// Builds the input stream for sample type `T`, feeding `tap`.
-fn build<T>(device: &cpal::Device, config: StreamConfig, tap: Arc<LevelTap>) -> Result<Stream>
+/// Builds the input stream for sample type `T`, feeding `tap` and `sink`.
+fn build<T>(
+    device: &cpal::Device,
+    config: StreamConfig,
+    tap: Arc<LevelTap>,
+    sink: Option<PcmSink>,
+) -> Result<Stream>
 where
     T: SizedSample + Send + 'static,
     f32: FromSample<T>,
 {
     let errors = tap.clone();
+    let channels = usize::from(config.channels.max(1));
+    let mut sink = sink;
     let stream = device.build_input_stream::<T, _, _>(
         config,
-        move |data, _| tap.publish(level::rms(data)),
+        move |data, _| {
+            tap.publish(level::rms(data));
+
+            let Some(sender) = sink.as_mut() else {
+                return;
+            };
+            let mut mono = Vec::with_capacity(data.len() / channels);
+            for frame in data.chunks(channels) {
+                let sum: f32 = frame.iter().map(|sample| f32::from_sample(*sample)).sum();
+                mono.push(sum / frame.len() as f32);
+            }
+            // A dropped block is a missed word, not a stalled device: the
+            // session already cannot keep up when the queue is full.
+            let _ = sender.try_send(mono);
+        },
         move |error| {
             // A lost device reports here; the meter must stop rather than
             // freeze on its last reading.

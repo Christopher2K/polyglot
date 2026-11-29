@@ -14,6 +14,8 @@ export type CaptionPreviewCardProps = {
   finalized: string[];
   /** Current in-progress segment. */
   partial: string;
+  /** Copy shown while both previews are empty. */
+  placeholder?: string;
   /** Left footer explanation. */
   footerLeft: string;
   /** Right footer diagnostic. */
@@ -41,25 +43,32 @@ export const CaptionPreviewCard = (props: CaptionPreviewCardProps) => {
             paddingTop: 2,
           }}
         >
+          <If when={props.finalized.length === 0 && !props.partial}>
+            <Typography variant="bodyLarge" color="faint">
+              {props.placeholder ?? ""}
+            </Typography>
+          </If>
           {props.finalized.map((segment) => (
             <Typography variant="bodyLarge" color="muted">
               {segment}
             </Typography>
           ))}
-          <Typography variant="bodyLarge" weight="medium">
-            {props.partial}
-            <View
-              accessibilityLabel="Partial caption in progress"
-              style={{
-                width: 2,
-                height: 15,
-                marginLeft: theme.spacing.xxs,
-                verticalAlign: "middle",
-                borderRadius: 1,
-                backgroundColor: colors().accent,
-              }}
-            />
-          </Typography>
+          <If when={Boolean(props.partial)}>
+            <Typography variant="bodyLarge" weight="medium">
+              {props.partial}
+              <View
+                accessibilityLabel="Partial caption in progress"
+                style={{
+                  width: 2,
+                  height: 15,
+                  marginLeft: theme.spacing.xxs,
+                  verticalAlign: "middle",
+                  borderRadius: 1,
+                  backgroundColor: colors().accent,
+                }}
+              />
+            </Typography>
+          </If>
         </View>
         <View
           style={{

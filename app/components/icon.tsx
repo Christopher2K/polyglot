@@ -8,6 +8,8 @@ import lockSimpleIcon from "@phosphor-icons/core/regular/lock-simple.svg";
 import microphoneIcon from "@phosphor-icons/core/regular/microphone.svg";
 import moonIcon from "@phosphor-icons/core/regular/moon.svg";
 import paletteIcon from "@phosphor-icons/core/regular/palette.svg";
+import playIcon from "@phosphor-icons/core/regular/play.svg";
+import stopIcon from "@phosphor-icons/core/regular/stop.svg";
 import sunIcon from "@phosphor-icons/core/regular/sun.svg";
 import translateIcon from "@phosphor-icons/core/regular/translate.svg";
 import warningCircleIcon from "@phosphor-icons/core/regular/warning-circle.svg";
@@ -27,6 +29,8 @@ export const icons = {
   microphone: microphoneIcon,
   moon: moonIcon,
   palette: paletteIcon,
+  play: playIcon,
+  stop: stopIcon,
   sun: sunIcon,
   translate: translateIcon,
   "warning-circle": warningCircleIcon,

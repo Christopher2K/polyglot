@@ -10,6 +10,7 @@ mod fonts;
 mod secrets;
 mod soniox;
 mod state;
+mod translation;
 
 /// What the nshm exports to TSX, imported from `polyglot-native`.
 #[native_module("polyglot-native")]
@@ -21,5 +22,6 @@ fn native(registry: &mut Registry) {
         .module::<balance::Balance>()
         .module::<fonts::Fonts>()
         .module::<secrets::Credentials>()
-        .module::<state::LiveStateModule>();
+        .module::<state::LiveStateModule>()
+        .module::<translation::Translation>();
 }

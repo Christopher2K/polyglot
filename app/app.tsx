@@ -1,10 +1,16 @@
 import { Sidebar, Topbar } from "@app/components";
 import { AppearanceScreen } from "@app/features/appearance/appearance-screen";
 import { LiveScreen } from "@app/features/live/live-screen";
+import { LiveState } from "@app/features/live/live-state";
+import {
+  SESSION_POLL_MS,
+  sessionBadge,
+  sessionLabel,
+} from "@app/features/live/session-status";
 import { SettingsScreen } from "@app/features/settings/settings-screen";
 import { activeTab, type Tab } from "@app/routing";
 import { useThemeColors } from "@app/styles/theme";
-import { mount, View } from "nsh";
+import { effect, mount, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { Balance } from "polyglot-native";
 
@@ -17,10 +23,32 @@ const tabDetails: Record<Tab, { title: string; subtitle: string }> = {
   settings: { title: "Settings", subtitle: "Provider, local server & privacy" },
 };
 
+/** Session states that keep the global Stop action available. */
+const running = (status: string) =>
+  status === "starting" || status === "live" || status === "stopping";
+
 function App() {
   const color = useThemeColors();
   void Balance.start().catch(() => {
     // A platform without the native module simply keeps the balance empty.
+  });
+
+  // The session lives in Rust and must stay visible from every section, so
+  // the controller polls it here rather than on the Live screen.
+  effect(() => {
+    LiveState.refreshSession();
+    const timer = setInterval(LiveState.refreshSession, SESSION_POLL_MS);
+    return () => clearInterval(timer);
+  });
+
+  const status = () => LiveState.session().status;
+  const sessionState = () => ({
+    label: sessionLabel(
+      status(),
+      LiveState.inputLanguage(),
+      LiveState.outputLanguage(),
+    ),
+    tone: sessionBadge(status()).tone,
   });
 
   return (
@@ -48,6 +76,11 @@ function App() {
         <Topbar
           title={tabDetails[activeTab()].title}
           subtitle={tabDetails[activeTab()].subtitle}
+          sessionLabel={sessionState().label}
+          sessionTone={sessionState().tone}
+          showStop={running(status())}
+          stopDisabled={status() === "stopping"}
+          onStop={LiveState.stopSession}
         />
         <If when={activeTab() === "live"}>
           <LiveScreen />

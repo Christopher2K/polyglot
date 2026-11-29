@@ -8,24 +8,34 @@ import {
 import { theme } from "@app/styles/theme";
 import { View } from "nsh";
 import { TranslationSessionCard } from "./components/translation-session-card";
+import { LiveState, languageName } from "./live-state";
 
-const originalPreview = {
-  finalized: [
-    "Bonjour à tous, bienvenue dans ce nouveau stream.",
-    "Aujourd’hui, nous allons explorer la création d’une scène dans OBS.",
-  ],
-  partial: "et je suis ravi de vous retrouver pour",
+/** Whether either preview has text to clear. */
+const hasCaptions = () => {
+  const snapshot = LiveState.session();
+  return (
+    snapshot.originalFinalized.length > 0 ||
+    snapshot.originalPartial !== "" ||
+    snapshot.translatedFinalized.length > 0 ||
+    snapshot.translatedPartial !== ""
+  );
 };
 
-const translatedPreview = {
-  finalized: [
-    "Hello everyone, welcome back to the stream.",
-    "Today we’re going to explore building a scene in OBS.",
-  ],
-  partial: "and I’m delighted to see you all again for",
+/** Caption placeholder that matches the session state. */
+const placeholder = () =>
+  LiveState.session().status === "live" ||
+  LiveState.session().status === "starting"
+    ? "Listening…"
+    : "Start translation to see live captions.";
+
+/** The source preview's footer, with correct grammar for each count. */
+const finalizedLabel = (count: number) => {
+  if (count === 0) return "No finalized segments yet";
+  if (count === 1) return "1 finalized segment";
+  return `${count} finalized segments`;
 };
 
-/** Static UI implementation of the Live controller screen. */
+/** Live controller screen backed by the Rust translation session. */
 export const LiveScreen = () => (
   <ScreenContent testID="live-screen">
     <TranslationSessionCard />
@@ -39,21 +49,35 @@ export const LiveScreen = () => (
     >
       <CaptionPreviewCard
         title="Original transcription"
-        description="French · source speech"
-        finalized={originalPreview.finalized}
-        partial={originalPreview.partial}
-        footerLeft="2 finalized segments + current partial"
-        footerRight="FR · 16 kHz"
+        description={`${languageName(LiveState.inputLanguage())} · source speech`}
+        finalized={LiveState.session().originalFinalized}
+        partial={LiveState.session().originalPartial}
+        placeholder={placeholder()}
+        footerLeft={finalizedLabel(
+          LiveState.session().originalFinalized.length,
+        )}
+        footerRight={`${LiveState.inputLanguage().toUpperCase()} · 16 kHz`}
         actions={<Badge label="Original" tone="neutral" dot={false} />}
       />
       <CaptionPreviewCard
         title="Translated captions"
-        description="English · visible in your OBS overlay"
-        finalized={translatedPreview.finalized}
-        partial={translatedPreview.partial}
+        description={`${languageName(LiveState.outputLanguage())} · translated captions`}
+        finalized={LiveState.session().translatedFinalized}
+        partial={LiveState.session().translatedPartial}
+        placeholder={placeholder()}
         footerLeft="Only translated text is published"
-        footerRight="EN · LIVE"
-        actions={<Button label="Clear captions" tone="secondary" size="sm" />}
+        footerRight={`${LiveState.outputLanguage().toUpperCase()} · ${
+          LiveState.session().status === "live" ? "LIVE" : "IDLE"
+        }`}
+        actions={
+          <Button
+            label="Clear captions"
+            tone="secondary"
+            size="sm"
+            disabled={!hasCaptions()}
+            onPress={LiveState.clearCaptions}
+          />
+        }
       />
     </View>
     <StreamOverlayCard />

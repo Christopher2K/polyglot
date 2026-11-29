@@ -609,8 +609,7 @@ pub(crate) async fn organization_presence() -> (CredentialPresence, StorageState
     (current.organization.presence, current.storage)
 }
 
-/// Read the project key for the future real-time client.
-#[allow(dead_code)]
+/// Read the project key for the real-time client.
 pub(crate) async fn project_key() -> Result<SecretString, CredentialError> {
     read_key(CredentialKind::Project).await
 }
