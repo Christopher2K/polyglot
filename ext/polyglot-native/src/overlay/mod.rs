@@ -119,6 +119,13 @@ pub(crate) async fn restart_server() -> OverlayStatus {
     start_bound().await
 }
 
+/// Stops the server, as Quit asks.
+pub(crate) async fn stop_server() -> OverlayStatus {
+    let _start = start_lock().lock().await;
+    stop_bound().await;
+    status_snapshot()
+}
+
 /// Binds and records the server. Callers hold the start lock.
 async fn start_bound() -> OverlayStatus {
     match server::bind(PORT, token().to_owned()).await {
@@ -237,6 +244,11 @@ impl Overlay {
     /// Stops and restarts the server, as the Restart action asks.
     pub async fn restart() -> OverlayStatus {
         restart_server().await
+    }
+
+    /// Stops the server and closes every overlay connection.
+    pub async fn stop() -> OverlayStatus {
+        stop_server().await
     }
 
     /// The current server status and overlay URL.

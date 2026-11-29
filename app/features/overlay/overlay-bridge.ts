@@ -1,6 +1,10 @@
 import { AppearanceState } from "@app/features/appearance/appearance-state";
 import { Clipboard, effect, openUrl, signal } from "nsh";
-import { Overlay, type OverlayStatus } from "polyglot-native";
+import {
+  Clipboard as NativeClipboard,
+  Overlay,
+  type OverlayStatus,
+} from "polyglot-native";
 
 /** What the controller shows before the native module answers. */
 const offlineStatus: OverlayStatus = {
@@ -82,6 +86,11 @@ const actions = {
   copyUrl: () => {
     const url = properties.status().url;
     if (!url) return;
+    try {
+      if (NativeClipboard.writeText(url)) return;
+    } catch {
+      // The native module can disappear only during shutdown.
+    }
     try {
       void Clipboard.writeText(url).catch(() => {
         // A refused clipboard write leaves the URL on screen.

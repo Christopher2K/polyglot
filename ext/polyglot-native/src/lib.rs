@@ -6,7 +6,9 @@ use nsh_core::prelude::*;
 
 mod audio;
 mod balance;
+mod clipboard;
 mod fonts;
+mod lifecycle;
 mod overlay;
 mod secrets;
 mod soniox;
@@ -21,7 +23,9 @@ fn native(registry: &mut Registry) {
         .class::<fonts::SystemFont>()
         .module::<audio::Audio>()
         .module::<balance::Balance>()
+        .module::<clipboard::Clipboard>()
         .module::<fonts::Fonts>()
+        .module::<lifecycle::Lifecycle>()
         .module::<overlay::Overlay>()
         .module::<secrets::Credentials>()
         .module::<state::LiveStateModule>()

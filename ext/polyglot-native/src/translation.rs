@@ -21,6 +21,9 @@ use text::CaptionWindows;
 /// The rate Polyglot sends to Soniox, in Hz.
 pub(crate) const SAMPLE_RATE: u32 = 16_000;
 
+/// How long Quit waits for capture and the provider stream to close.
+const SHUTDOWN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
+
 /// One session lifecycle state, as the controller shows it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PropEnum)]
 pub enum TranslationStatus {
@@ -132,6 +135,7 @@ impl SessionControl {
 
 static STATE: OnceLock<Mutex<TranslationSnapshot>> = OnceLock::new();
 static CONTROL: OnceLock<Mutex<Option<Arc<SessionControl>>>> = OnceLock::new();
+static TASK: OnceLock<Mutex<Option<tokio::task::JoinHandle<()>>>> = OnceLock::new();
 static EPOCH: AtomicU64 = AtomicU64::new(0);
 static CLEAR_EPOCH: AtomicU64 = AtomicU64::new(0);
 
@@ -141,6 +145,10 @@ fn state() -> &'static Mutex<TranslationSnapshot> {
 
 fn control() -> &'static Mutex<Option<Arc<SessionControl>>> {
     CONTROL.get_or_init(|| Mutex::new(None))
+}
+
+fn task() -> &'static Mutex<Option<tokio::task::JoinHandle<()>>> {
+    TASK.get_or_init(|| Mutex::new(None))
 }
 
 fn now_ms() -> f64 {
@@ -252,6 +260,19 @@ pub(crate) fn finish(epoch: u64, status: TranslationStatus, failure: Option<Tran
     publish_overlay();
 }
 
+/// Stops the active session and waits briefly for capture and the provider
+/// stream to close before the app exits.
+pub(crate) async fn shutdown() {
+    Translation::stop();
+
+    let session = task().lock().unwrap().take();
+    if let Some(session) = session {
+        let _ = tokio::time::timeout(SHUTDOWN_TIMEOUT, session).await;
+    }
+
+    Translation::clear();
+}
+
 /// Live Soniox translation, started and stopped by the controller.
 #[module]
 pub struct Translation;
@@ -299,7 +320,7 @@ impl Translation {
 
         let session_control = Arc::new(SessionControl::new());
         *control().lock().unwrap() = Some(session_control.clone());
-        drop(tokio::spawn(session::run(
+        *task().lock().unwrap() = Some(tokio::spawn(session::run(
             epoch,
             session_control,
             device_id,

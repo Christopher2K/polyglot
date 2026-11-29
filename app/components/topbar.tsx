@@ -21,7 +21,7 @@ export type TopbarProps = Omit<ViewProps, "style" | "children"> & {
   stopDisabled?: boolean;
   /** Stops the active translation session. */
   onStop?: () => void;
-  /** Optional close action; not connected by the UI-only shell. */
+  /** Hides the controller to the system tray. */
   onClose?: () => void;
   /** Native styles applied after the shell defaults. */
   style?: StyleProp<ViewStyle>;

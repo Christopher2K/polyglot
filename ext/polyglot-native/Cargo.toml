@@ -24,4 +24,5 @@ zeroize = "1.8"
 axum = { version = "0.8", features = ["ws"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+arboard = { version = "3.6", default-features = false, features = ["wayland-data-control"] }
 pipewire = { version = "0.10", features = ["v0_3_53"] }

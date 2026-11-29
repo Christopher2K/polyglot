@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "build": 1,
   "entry": "app/app.tsx",
+  "singleInstance": true,
   "resolve": {
     "alias": {
       "@app": "./app/"

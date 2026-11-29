@@ -1,5 +1,6 @@
 import { Sidebar, Topbar } from "@app/components";
 import { AppearanceScreen } from "@app/features/appearance/appearance-screen";
+import { AppLifecycle } from "@app/features/lifecycle/app-lifecycle";
 import { LiveScreen } from "@app/features/live/live-screen";
 import { LiveState } from "@app/features/live/live-state";
 import {
@@ -34,6 +35,7 @@ function App() {
     // A platform without the native module simply keeps the balance empty.
   });
   OverlayBridge.mount();
+  AppLifecycle.mount();
 
   // The session lives in Rust and must stay visible from every section, so
   // the controller polls it here rather than on the Live screen.
@@ -83,6 +85,7 @@ function App() {
           showStop={running(status())}
           stopDisabled={status() === "stopping"}
           onStop={LiveState.stopSession}
+          onClose={AppLifecycle.hideToTray}
         />
         <If when={activeTab() === "live"}>
           <LiveScreen />
@@ -98,4 +101,13 @@ function App() {
   );
 }
 
-mount(() => <Window id="main">{App}</Window>);
+mount(() => (
+  <Window
+    id="main"
+    title="Polyglot"
+    closeOnPress={false}
+    onClosePress={AppLifecycle.hideToTray}
+  >
+    {App}
+  </Window>
+));
