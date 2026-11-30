@@ -70,7 +70,7 @@
               pkgs.pipewire
             ];
 
-            env = {
+            env = lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
               # Keep WebKit's rendering consistent on Linux hosts.
               GSK_RENDERER = "cairo";
               # pipewire-sys runs bindgen, which loads libclang at build time.

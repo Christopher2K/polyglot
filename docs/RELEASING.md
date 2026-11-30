@@ -104,7 +104,7 @@ CI uses the flake devShell, so keep its packages in sync with `devenv.nix`. It v
 
 `dist/v<version>/` contains:
 
-- `polyglot-<version>-linux-x86_64.tar.gz` — the `nsh package` archive with bundled licenses added.
+- `polyglot-<version>-<target>-<arch>.tar.gz` — the `nsh package` archive with bundled licenses added (`linux-x86_64` on the release runner).
 - `SHA256SUMS` — the checksum to publish and to quote in acceptance records.
 - `release-notes.md` — the reviewed notes, or a generated draft.
 - `release.json` — commit, versions, tool versions, and artifact hash.

@@ -109,8 +109,9 @@ jobs:
         run: |
           set -euo pipefail
           version="${{ steps.meta.outputs.version }}"
+          artifact="$(jq -r .artifact.name "dist/v${version}/release.json")"
           gh release create "v${version}" \
-            "dist/v${version}/polyglot-${version}-linux-x86_64.tar.gz" \
+            "dist/v${version}/${artifact}" \
             "dist/v${version}/SHA256SUMS" \
             --title "Polyglot v${version}" \
             --notes-file "dist/v${version}/release-notes.md" \

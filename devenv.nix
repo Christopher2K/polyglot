@@ -10,9 +10,11 @@ let
   nsh = import ./nix/nsh.nix { inherit pkgs lib; };
 in
 {
-  env.GSK_RENDERER = "cairo";
-  # pipewire-sys runs bindgen, which loads libclang at build time.
-  env.LIBCLANG_PATH = "${pkgs.llvmPackages.libclang.lib}/lib";
+  env = lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+    GSK_RENDERER = "cairo";
+    # pipewire-sys runs bindgen, which loads libclang at build time.
+    LIBCLANG_PATH = "${pkgs.llvmPackages.libclang.lib}/lib";
+  };
 
   packages = [
     pkgs.git

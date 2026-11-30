@@ -9,15 +9,21 @@
 
 ## Setup and verification
 
-Run commands from the repository root inside `devenv shell`. The devenv supplies the pinned NSH, Rust, Bun/Node 24, and Linux GTK4/WebKitGTK 6 dependencies, and sets `GSK_RENDERER=cairo` for the Linux host.
+Run commands from the repository root inside the devenv shell. `.envrc` loads it through direnv after `direnv allow`; without direnv, prefix commands with `devenv shell --`. The devenv supplies the pinned NSH, Rust, and Bun/Node 24.
+
+- **Linux** is the release target. The devenv adds GTK4, WebKitGTK 6, ALSA, PipeWire, and `pkg-config`, and sets `GSK_RENDERER=cairo` and `LIBCLANG_PATH` for the pipewire bindgen step.
+- **macOS** is a development host only. It needs Xcode or the Command Line Tools for the Apple SDK and linker; the devenv supplies everything else, and no `pkg-config` or GTK is involved (`patchelf` belongs to the Linux packaging step). Capture uses CoreAudio and credentials live in the macOS Keychain.
+- **Windows** is deferred and untested; do not claim support for it.
 
 ```sh
 nsh dev                 # native desktop host with hot reload
 nsh check               # Rust check plus TSX typecheck
 nsh test                # headless NSH tests; currently discovers 0 tests
 bunx biome check .      # non-mutating Biome lint/format/assist check
+bun run release check   # every release gate; runs on any host
 ```
 
+- `bun run release build`, `verify`, `pin`, and `tag` package and check the published Linux artifact, so they refuse to run off Linux. CI runs them on `ubuntu-24.04`.
 - **Do not create or modify tests unless the user explicitly asks.** Run relevant existing tests for verification; if none exist, report that instead of adding tests.
 - Focus existing NSH tests with `nsh test path/to/file.test.tsx` or `nsh test --filter <substring>`. Automated tests must not require real Soniox credentials.
 - For focused native verification, use the real manifest path:
@@ -28,7 +34,7 @@ bunx biome check .      # non-mutating Biome lint/format/assist check
   cargo clippy --manifest-path ext/polyglot-native/Cargo.toml --all-targets -- -D warnings
   ```
 
-  Baseline caveat: the Clippy command currently fails on the scaffold's `Counter::new` (`clippy::new_without_default`); this is pre-existing, not necessarily caused by your change.
+  Clippy runs with `-D warnings` and is currently clean; keep it that way.
 - `bun run format` is **not format-only**: it runs `biome check --write --unsafe` across the repository, including unsafe lint/assist fixes. For a scoped write, use `bunx biome check --write --unsafe <paths>`.
 
 ## NSH and native-module gotchas

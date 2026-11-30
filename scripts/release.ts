@@ -79,8 +79,49 @@ const packagedExecutable = displayName;
 const nativeManifest = "ext/polyglot-native/Cargo.toml";
 const iconPath = "app/assets/brand-logo.png";
 const distRoot = "dist";
-const loaderPath = "/lib64/ld-linux-x86-64.so.2";
 const maxBuffer = 64 * 1024 * 1024;
+
+/** How `nsh package --target` names an operating system. */
+const releaseTargets = {
+  linux: "linux",
+  macos: "macos",
+  windows: "windows",
+} as const;
+
+/** Operating system a release artifact is built for. */
+type ReleaseTarget = (typeof releaseTargets)[keyof typeof releaseTargets];
+
+/** The Rust vendor and environment suffix per target. */
+const rustSuffixes = {
+  linux: "unknown-linux-gnu",
+  macos: "apple-darwin",
+  windows: "pc-windows-msvc",
+} as const;
+
+/** The release target Node's `process.platform` names. */
+const targetsByNodePlatform = {
+  darwin: releaseTargets.macos,
+  linux: releaseTargets.linux,
+  win32: releaseTargets.windows,
+} as const;
+
+/** The target this tool runs on: what it packages and verifies. */
+const hostTarget: ReleaseTarget =
+  targetsByNodePlatform[
+    process.platform as keyof typeof targetsByNodePlatform
+  ] ?? releaseTargets.linux;
+
+/** The architecture in artifact names, as Nix spells it. */
+const hostArch = process.arch === "arm64" ? "aarch64" : "x86_64";
+
+/** The Rust target triple for this host. */
+const hostTriple = `${hostArch}-${rustSuffixes[hostTarget]}`;
+
+/** The glibc loader a portable Linux runner must name. */
+const linuxLoaderPath =
+  hostArch === "aarch64"
+    ? "/lib/ld-linux-aarch64.so.1"
+    : "/lib64/ld-linux-x86-64.so.2";
 const semverPattern =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 
@@ -242,36 +283,54 @@ function releaseDir(version: string): string {
   return join(distRoot, `v${version}`);
 }
 
-/** Conventional artifact name for the Linux x86_64 archive. */
+/** Conventional artifact name for this host's release target. */
 function artifactName(app: AppMetadata): string {
-  return `${app.name}-${app.version}-linux-x86_64.tar.gz`;
+  return `${app.name}-${app.version}-${hostTarget}-${hostArch}.tar.gz`;
 }
+
+/** Tools every release gate needs, whatever the host. */
+const gateTools = ["git", "bun", "nsh", "cargo", "tar", "nixfmt"] as const;
+
+/** Tools only a Linux release build needs. */
+const linuxTools = ["patchelf", "pkg-config"] as const;
+
+/** Host libraries a Linux release build links against. */
+const linuxModules = ["alsa", "gtk4", "webkitgtk-6.0"] as const;
 
 /** Ensure the release toolchain and host libraries are available. */
 function assertToolchain(): void {
-  const missing = [
-    "git",
-    "bun",
-    "nsh",
-    "cargo",
-    "patchelf",
-    "pkg-config",
-    "tar",
-    "nixfmt",
-  ].filter((tool) => which(tool) === null);
+  const tools: readonly string[] = [
+    ...gateTools,
+    ...(hostTarget === releaseTargets.linux ? linuxTools : []),
+  ];
+  const missing = tools.filter((tool) => which(tool) === null);
   if (missing.length > 0) {
     fail(`missing ${missing.join(", ")}; run this inside \`devenv shell\``);
   }
   if (!existsSync("node_modules")) {
     fail("node_modules is missing; run `bun install`");
   }
-  for (const module of ["alsa", "gtk4", "webkitgtk-6.0"]) {
+  if (hostTarget !== releaseTargets.linux) {
+    return;
+  }
+  for (const module of linuxModules) {
     if (!tryRun("pkg-config", ["--exists", module]).ok) {
       fail(
         `missing ${module} development files; run this inside \`devenv shell\``,
       );
     }
   }
+}
+
+/** Stop unless this host can build the Linux release the project publishes. */
+function assertLinuxRelease(step: string): void {
+  if (hostTarget === releaseTargets.linux) {
+    return;
+  }
+  fail(
+    `${step} packages the Linux release artifact, which needs a Linux host; ` +
+      `this host is ${hostTarget}. Run it in CI or on a Linux machine.`,
+  );
 }
 
 /** Warn while the bundle id is still the scaffold placeholder. */
@@ -407,6 +466,11 @@ function check(): void {
   );
 
   console.log("\nAll release gates passed.");
+  if (hostTarget !== releaseTargets.linux) {
+    console.log(
+      `Packaging stays on Linux: build, verify, pin, and tag refuse to run on ${hostTarget}.`,
+    );
+  }
 }
 
 /** Bump the app version and build number. */
@@ -478,18 +542,23 @@ function findRunner(directory: string, name: string): string {
 
 /** Make the packaged runner load against the host glibc instead of the Nix store. */
 function portabilize(runner: string): void {
-  run("patchelf", ["--set-interpreter", loaderPath, "--remove-rpath", runner]);
+  run("patchelf", [
+    "--set-interpreter",
+    linuxLoaderPath,
+    "--remove-rpath",
+    runner,
+  ]);
   const interpreter = run("patchelf", ["--print-interpreter", runner], {
     capture: true,
   });
-  if (interpreter !== loaderPath) {
+  if (interpreter !== linuxLoaderPath) {
     fail(`unexpected runner interpreter after patching: ${interpreter}`);
   }
   const rpath = run("patchelf", ["--print-rpath", runner], { capture: true });
   if (rpath !== "") {
     fail(`runner still has an rpath after patching: ${rpath}`);
   }
-  console.log(`✓ portable runner: ${loaderPath}, no rpath`);
+  console.log(`✓ portable runner: ${linuxLoaderPath}, no rpath`);
 }
 
 /** Force the tested cairo renderer in the packaged desktop entry. */
@@ -624,7 +693,7 @@ function writeLicenses(app: AppMetadata, destination: string): void {
         "--format-version",
         "1",
         "--filter-platform",
-        "x86_64-unknown-linux-gnu",
+        hostTriple,
       ],
       { capture: true },
     ),
@@ -792,6 +861,7 @@ function build(args: string[]): void {
     },
   });
   const app = readApp();
+  assertLinuxRelease("release build");
   assertToolchain();
   assertVersionSync(app);
 
@@ -900,6 +970,7 @@ function build(args: string[]): void {
 
 /** Verify the archive, checksums, and release record. */
 function verify(): void {
+  assertLinuxRelease("release verify");
   assertToolchain();
   const app = readApp();
   const directory = releaseDir(app.version);
@@ -980,7 +1051,7 @@ function verify(): void {
   const interpreter = run("patchelf", ["--print-interpreter", runner], {
     capture: true,
   });
-  if (interpreter !== loaderPath) {
+  if (interpreter !== linuxLoaderPath) {
     fail(
       `archive runner uses ${interpreter}; rebuild it with \`bun run release build\``,
     );
@@ -1034,6 +1105,7 @@ function pin(args: string[]): void {
     },
   });
   const app = readApp();
+  assertLinuxRelease("release pin");
   assertPublishable(app, values["allow-placeholder-id"]);
   if (app.version.includes("-") && !values["allow-prerelease"]) {
     fail(
@@ -1102,6 +1174,7 @@ function tag(args: string[]): void {
     },
   });
   const app = readApp();
+  assertLinuxRelease("release tag");
   assertPublishable(app, values["allow-placeholder-id"]);
   if (!values["allow-dirty"] && !isClean()) {
     fail("working tree is dirty; commit the release pin first");
