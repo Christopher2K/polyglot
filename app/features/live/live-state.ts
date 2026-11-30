@@ -2,6 +2,7 @@ import { signal } from "nsh";
 import {
   Audio,
   type InputDevice,
+  type MicrophoneAccess,
   Translation,
   type TranslationSnapshot,
 } from "polyglot-native";
@@ -69,6 +70,16 @@ const readAudioDevices = (): InputDevice[] => {
   }
 };
 
+/** This process's microphone permission, or the permissive default when the
+ * native module is missing. */
+const readMicrophoneAccess = (): MicrophoneAccess => {
+  try {
+    return Audio.getMicrophoneAccess();
+  } catch {
+    return "authorized";
+  }
+};
+
 /** Whether two enumerations name the same devices in the same order. */
 const sameAudioDevices = (left: InputDevice[], right: InputDevice[]) =>
   left.length === right.length &&
@@ -91,6 +102,7 @@ const properties = {
   audioDevices: signal<InputDevice[]>(initialAudioDevices, {
     equals: sameAudioDevices,
   }),
+  microphoneAccess: signal<MicrophoneAccess>(readMicrophoneAccess()),
   selectedAudioInput: signal<InputDevice | null>(
     defaultAudioInput(initialAudioDevices),
   ),
@@ -106,6 +118,8 @@ const actions = {
   /** Re-enumerates the capture devices, keeping the selected one while it
    * remains present and otherwise falling back to the system default. */
   refreshAudioDevices: () => {
+    properties.microphoneAccess.set(readMicrophoneAccess());
+
     const devices = readAudioDevices();
     properties.audioDevices.set(devices);
 
@@ -116,6 +130,9 @@ const actions = {
 
     properties.selectedAudioInput.set(defaultAudioInput(devices));
   },
+  /** Re-reads the microphone permission; the system prompt settles separately. */
+  refreshMicrophoneAccess: () =>
+    properties.microphoneAccess.set(readMicrophoneAccess()),
   updateInputLanguage: (languageCode: LanguageCode) =>
     properties.inputLanguage.set(languageCode),
   updateOutputLanguage: (languageCode: LanguageCode) =>

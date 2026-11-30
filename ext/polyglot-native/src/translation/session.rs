@@ -62,6 +62,15 @@ pub(crate) async fn run(
 
     let source_rate = match opened {
         Ok(Ok(format)) => format.sample_rate,
+        Ok(Err(crate::audio::CaptureStartError::PermissionDenied)) => {
+            stop_capture().await;
+            finish(
+                epoch,
+                TranslationStatus::Error,
+                Some(TranslationFailure::MicrophonePermission),
+            );
+            return;
+        }
         _ => {
             stop_capture().await;
             finish(

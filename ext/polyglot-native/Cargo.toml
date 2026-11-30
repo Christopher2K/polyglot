@@ -29,3 +29,11 @@ pipewire = { version = "0.10", features = ["v0_3_53"] }
 # PipeWire is cpal's default Linux host; the feature stays Linux-only so
 # CoreAudio and WASAPI builds do not enable it.
 cpal = { version = "0.18.2", features = ["pipewire"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Only the authorization check is used; the full binding surface is not.
+objc2-av-foundation = { version = "0.3.2", default-features = false, features = [
+  "std",
+  "AVCaptureDevice",
+  "AVMediaFormat",
+] }

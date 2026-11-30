@@ -69,6 +69,8 @@ pub enum TranslationFailure {
     StreamLimit,
     /// The selected microphone could not be opened or was lost.
     DeviceUnavailable,
+    /// The OS denies microphone access.
+    MicrophonePermission,
     /// Source and target languages are the same.
     SameLanguage,
 }

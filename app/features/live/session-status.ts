@@ -1,4 +1,5 @@
 import type { BadgeTone } from "@app/components";
+import { platform } from "nsh";
 import type { TranslationFailure } from "polyglot-native";
 
 /** How often the controller re-reads the Rust session. */
@@ -76,6 +77,20 @@ export const failureMessage = (failure: TranslationFailure) => {
       return "Soniox ended this stream at its limit. Start translation again.";
     case "deviceUnavailable":
       return "The selected microphone couldn't be opened. Choose another device, then start again.";
+    case "microphonePermission":
+      return (
+        platform.select({
+          macos:
+            "Polyglot can't use the microphone. Allow it in System Settings → Privacy & Security → Microphone, then reopen the app.",
+          windows:
+            "Polyglot can't use the microphone. Allow it in Settings → Privacy → Microphone, then start again.",
+          linux:
+            "The microphone couldn't be opened. Check your PipeWire or ALSA source, then start again.",
+          default:
+            "Polyglot can't use the microphone. Allow access, then start again.",
+        }) ??
+        "Polyglot can't use the microphone. Allow access, then start again."
+      );
     case "sameLanguage":
       return "Choose a different language for viewers, then start again.";
   }

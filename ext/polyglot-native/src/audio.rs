@@ -13,9 +13,12 @@ use tokio::sync::mpsc;
 
 mod capture;
 mod level;
+mod permission;
 
 #[cfg(target_os = "linux")]
 mod pipewire_default;
+
+pub use permission::MicrophoneAccess;
 
 /// cpal's synthetic input device, which follows the system default.
 #[cfg(target_os = "linux")]
@@ -57,6 +60,20 @@ impl InputDevice {
 /// Audio devices, through cpal's host.
 #[module]
 pub struct Audio;
+
+/// What happened when the meter stream was asked to start.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PropEnum)]
+pub enum MonitorStatus {
+    /// The stream is running.
+    #[default]
+    Running,
+    /// The OS denies microphone access; nothing was opened.
+    PermissionDenied,
+    /// The device is no longer enumerated.
+    DeviceMissing,
+    /// The device could not be opened; it is busy, gone, or unsupported.
+    Unavailable,
+}
 
 #[module]
 impl Audio {
@@ -128,29 +145,54 @@ impl Audio {
         Ok(devices.map(Instance::new).collect())
     }
 
+    /// What the OS says about this app's microphone access.
+    ///
+    /// Only macOS asks; elsewhere capture either opens or fails on its own.
+    pub fn get_microphone_access() -> MicrophoneAccess {
+        permission::access()
+    }
+
     /// Starts level metering on the device `id`, replacing any other stream.
     ///
     /// Idempotent for the device already being metered, so the screen that
     /// shows the meter can call it whenever its selection changes. A stream a
     /// translation session owns is never replaced.
-    pub fn start_input_monitor(id: String) -> Result<()> {
+    pub fn start_input_monitor(id: String) -> MonitorStatus {
+        if !permission::allows_capture() {
+            // A meter stream opened before the denial would read silence as a
+            // quiet microphone; a session's stream stays the session's to stop.
+            let previous = {
+                let mut capture = CAPTURE.lock().unwrap();
+                if capture.as_ref().is_some_and(capture::OpenStream::has_sink) {
+                    return MonitorStatus::PermissionDenied;
+                }
+                capture.take()
+            };
+            drop(previous);
+            return MonitorStatus::PermissionDenied;
+        }
+
         let previous = {
             let mut capture = CAPTURE.lock().unwrap();
             if let Some(current) = capture.as_ref()
                 && current.is_running()
                 && (current.has_sink() || current.device_id() == id)
             {
-                return Ok(());
+                return MonitorStatus::Running;
             }
             capture.take()
         };
         // Dropping a stream joins its worker thread: do it outside the lock.
         drop(previous);
 
-        let device = find_device(&id)?;
-        let opened = capture::open(&device, id, None)?;
+        let Ok(device) = find_device(&id) else {
+            return MonitorStatus::DeviceMissing;
+        };
+        let Ok(opened) = capture::open(&device, id, None) else {
+            return MonitorStatus::Unavailable;
+        };
         *CAPTURE.lock().unwrap() = Some(opened);
-        Ok(())
+        MonitorStatus::Running
     }
 
     /// Stops level metering, if it is running.
@@ -184,18 +226,33 @@ pub(crate) struct CaptureFormat {
     pub(crate) sample_rate: u32,
 }
 
+/// Why a translation session could not open its microphone.
+pub(crate) enum CaptureStartError {
+    /// The OS denies microphone access.
+    PermissionDenied,
+    /// The device is gone, busy, or unreadable.
+    Unavailable,
+}
+
 /// Takes over capture on `id` for a translation session, feeding `sink` mono
 /// blocks at the device's rate.
 pub(crate) fn start_session_capture(
     id: &str,
     sink: mpsc::Sender<Vec<f32>>,
-) -> Result<CaptureFormat> {
+) -> Result<CaptureFormat, CaptureStartError> {
+    // On macOS a denied app would get a silent stream and Soniox would hear
+    // nothing for the whole session; refuse before the provider connects.
+    if !permission::allows_capture() {
+        return Err(CaptureStartError::PermissionDenied);
+    }
+
     let previous = CAPTURE.lock().unwrap().take();
     // Dropping a stream joins its worker thread: do it outside the lock.
     drop(previous);
 
-    let device = find_device(id)?;
-    let opened = capture::open(&device, id.to_owned(), Some(sink))?;
+    let device = find_device(id).map_err(|_| CaptureStartError::Unavailable)?;
+    let opened = capture::open(&device, id.to_owned(), Some(sink))
+        .map_err(|_| CaptureStartError::Unavailable)?;
     let format = CaptureFormat {
         sample_rate: opened.sample_rate(),
     };

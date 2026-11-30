@@ -2,7 +2,12 @@ import { Badge, Button, Icon, SelectField, Typography } from "@app/components";
 import { switchTab } from "@app/routing";
 import { theme, useThemeColors } from "@app/styles/theme";
 import { effect, platform, signal, View } from "nsh";
-import { Audio, type TranslationFailure } from "polyglot-native";
+import {
+  Audio,
+  type MicrophoneAccess,
+  type MonitorStatus,
+  type TranslationFailure,
+} from "polyglot-native";
 import {
   AVAILABLE_LANGUAGES,
   type LanguageCode,
@@ -41,6 +46,28 @@ const meterUnavailableNote = () =>
   }) ??
   "The microphone didn't open. Choose another device or check microphone access.";
 
+/** Guidance when the OS denies this app the microphone. */
+const permissionNote = (access: MicrophoneAccess) => {
+  if (access === "restricted") {
+    return "Microphone access is blocked by a device-management policy. Ask your administrator to allow it.";
+  }
+  return (
+    platform.select({
+      macos:
+        "Allow Polyglot in System Settings → Privacy & Security → Microphone, then reopen the app.",
+      windows:
+        "Allow microphone access in Settings → Privacy → Microphone, then restart Polyglot.",
+      linux:
+        "Check your PipeWire or ALSA source, then choose the device again.",
+      default: "Allow microphone access, then choose the device again.",
+    }) ?? "Allow microphone access, then choose the device again."
+  );
+};
+
+/** Guidance when the chosen device was unplugged. */
+const deviceMissingNote = () =>
+  "The selected microphone is no longer connected. Choose another device.";
+
 const languages = Object.entries(AVAILABLE_LANGUAGES).map(([value, title]) => {
   return {
     value,
@@ -51,17 +78,30 @@ const languages = Object.entries(AVAILABLE_LANGUAGES).map(([value, title]) => {
 /** Active-session microphone and language controls. */
 export const TranslationSessionCard = () => {
   const colors = useThemeColors();
-  const meterFailed = signal(false);
+  const monitorStatus = signal<MonitorStatus | null>(null);
   const microphones = () =>
     LiveState.audioDevices().map((device) => ({
       value: device.id,
       title: device.name,
     }));
   const microphoneNote = () => {
+    const access = LiveState.microphoneAccess();
+    if (access === "denied" || access === "restricted") {
+      return permissionNote(access);
+    }
     if (LiveState.audioDevices().length === 0) {
       return noMicrophoneNote();
     }
-    return meterFailed() ? meterUnavailableNote() : "";
+    switch (monitorStatus()) {
+      case "permissionDenied":
+        return permissionNote("denied");
+      case "deviceMissing":
+        return deviceMissingNote();
+      case "unavailable":
+        return meterUnavailableNote();
+      default:
+        return "";
+    }
   };
 
   // Meter the selected device while this screen is up. Leaving the screen or
@@ -71,19 +111,32 @@ export const TranslationSessionCard = () => {
   effect(() => {
     const device = LiveState.selectedAudioInput();
     const status = LiveState.session().status;
+    const access = LiveState.microphoneAccess();
     const locked = locksSettings(status);
 
-    meterFailed.set(false);
+    monitorStatus.set(null);
 
     if (!device) return;
 
+    let result: MonitorStatus;
     try {
-      Audio.startInputMonitor(device.id);
+      result = Audio.startInputMonitor(device.id);
     } catch {
-      // Busy, unplugged, or not permitted: explain the silence instead.
-      meterFailed.set(true);
+      monitorStatus.set("unavailable");
       return;
     }
+    if (result !== "running") {
+      monitorStatus.set(result);
+      return;
+    }
+
+    // The first capture may be waiting on the system's permission prompt:
+    // ask once the user has answered, so a denial replaces the silent meter
+    // with guidance instead of a dead level.
+    const promptCheck =
+      access === "notDetermined"
+        ? setTimeout(() => LiveState.refreshMicrophoneAccess(), 1_500)
+        : null;
 
     const timer = setInterval(() => {
       const level = Audio.getInputLevel();
@@ -92,6 +145,9 @@ export const TranslationSessionCard = () => {
 
     return () => {
       clearInterval(timer);
+      if (promptCheck !== null) {
+        clearTimeout(promptCheck);
+      }
       if (!locked) {
         Audio.stopInputMonitor();
       }
