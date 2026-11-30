@@ -21,6 +21,9 @@ pub use theme::OverlayTheme;
 /// The loopback port the overlay URL names.
 const PORT: u16 = 43_117;
 
+/// The app's bundle identifier, also the per-user data directory name.
+const BUNDLE_ID: &str = "dev.christopher2k.polyglot";
+
 /// The bind address; non-loopback binding is unavailable.
 const BIND_ADDRESS: &str = "127.0.0.1";
 
@@ -193,8 +196,13 @@ fn random_token() -> String {
     token
 }
 
-/// Where the token persists between launches.
-fn token_path() -> Option<PathBuf> {
+/// The per-user data directory for this app.
+///
+/// macOS uses `~/Library/Application Support`, Linux honours
+/// `$XDG_DATA_HOME` (falling back to `~/.local/share`), and Windows uses
+/// `%APPDATA%`. The app name is its bundle id so the path does not depend on
+/// the host's display name.
+fn data_dir() -> Option<PathBuf> {
     let base = if cfg!(target_os = "windows") {
         std::env::var_os("APPDATA").map(PathBuf::from)
     } else if cfg!(target_os = "macos") {
@@ -205,12 +213,18 @@ fn token_path() -> Option<PathBuf> {
         })
     } else {
         std::env::var_os("XDG_DATA_HOME")
+            .filter(|dir| !dir.is_empty())
             .map(PathBuf::from)
             .or_else(|| {
                 std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share"))
             })
     }?;
-    Some(base.join("polyglot").join("overlay-token"))
+    Some(base.join(BUNDLE_ID))
+}
+
+/// Where the token persists between launches.
+fn token_path() -> Option<PathBuf> {
+    Some(data_dir()?.join("overlay-token"))
 }
 
 /// Writes the token, private to the user where the platform allows it.

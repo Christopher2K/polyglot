@@ -1,5 +1,8 @@
-//! Capture devices, as TSX sees them: cpal's PipeWire host, with the device
-//! behind its synthetic `default_input` resolved through WirePlumber.
+//! Capture devices, as TSX sees them.
+//!
+//! On Linux this is cpal's PipeWire host, with the device behind its synthetic
+//! `default_input` resolved through WirePlumber; other platforms use cpal's
+//! native host.
 
 use std::sync::Mutex;
 
@@ -15,6 +18,7 @@ mod level;
 mod pipewire_default;
 
 /// cpal's synthetic input device, which follows the system default.
+#[cfg(target_os = "linux")]
 const DEFAULT_INPUT_NODE: &str = "input_default";
 
 /// The open capture stream, if one is running. One at a time: devices are
@@ -62,19 +66,21 @@ impl Audio {
         let fallback_default = host.default_input_device();
         #[cfg(target_os = "linux")]
         let default_node = pipewire_default::default_source_node();
-        #[cfg(not(target_os = "linux"))]
-        let default_node: Option<String> = None;
 
+        // A device without a readable id has no key the controller can use;
+        // skipping it keeps every enumerated device uniquely addressable
+        // instead of sharing one empty id.
         let devices: Vec<(String, cpal::Device)> = host
             .input_devices()?
-            .map(|device| {
-                let node = device.id().map(|id| id.id().to_owned()).unwrap_or_default();
-                (node, device)
+            .filter_map(|device| {
+                let node = device.id().ok().map(|id| id.id().to_owned())?;
+                (!node.is_empty()).then_some((node, device))
             })
             .collect();
 
         // cpal's `default_input` placeholder names no hardware: label it with
         // the device PipeWire routes new captures to.
+        #[cfg(target_os = "linux")]
         let default_label = default_node.as_ref().and_then(|node| {
             devices
                 .iter()
@@ -82,32 +88,44 @@ impl Audio {
                 .map(|(_, device)| label(device))
         });
 
-        Ok(devices
+        let devices: Vec<InputDevice> = devices
             .into_iter()
             .map(|(node, device)| {
+                #[cfg(target_os = "linux")]
                 let is_default = match default_node.as_deref() {
                     Some(name) => node == name || node == DEFAULT_INPUT_NODE,
                     None => fallback_default.as_ref() == Some(&device),
                 };
+                #[cfg(not(target_os = "linux"))]
+                let is_default = fallback_default.as_ref() == Some(&device);
+
+                #[cfg(target_os = "linux")]
                 let name = if node == DEFAULT_INPUT_NODE {
                     default_label.clone().unwrap_or_else(|| label(&device))
                 } else {
                     label(&device)
                 };
+                #[cfg(not(target_os = "linux"))]
+                let name = label(&device);
+
                 InputDevice {
                     id: node,
                     name,
                     is_default,
                 }
             })
-            .filter_map(|device| {
-                // Filter out unknown nodes / pipewire default stuff
-                if device.name == "unknown" || device.name.starts_with("default") {
-                    return None;
-                }
-                Some(Instance::new(device))
-            })
-            .collect())
+            .collect();
+
+        // cpal-PipeWire lists placeholder and unknown nodes that name no
+        // hardware; CoreAudio and WASAPI devices are always real.
+        #[cfg(target_os = "linux")]
+        let devices = devices
+            .into_iter()
+            .filter(|device| device.name != "unknown" && !device.name.starts_with("default"));
+        #[cfg(not(target_os = "linux"))]
+        let devices = devices.into_iter();
+
+        Ok(devices.map(Instance::new).collect())
     }
 
     /// Starts level metering on the device `id`, replacing any other stream.
@@ -203,13 +221,16 @@ pub(crate) fn session_capture_running() -> bool {
 /// The enumerated device with `id`, resolved the same way
 /// [`Audio::get_audio_devices`] names them.
 fn find_device(id: &str) -> Result<cpal::Device> {
+    if id.is_empty() {
+        return Err(anyhow!("no input device with an empty id"));
+    }
     cpal::default_host()
         .input_devices()?
         .find(|device| device.id().is_ok_and(|device_id| device_id.id() == id))
         .ok_or_else(|| anyhow!("no input device with id {id:?}"))
 }
 
-/// A device's display name, or `"unknown"` when PipeWire has none.
+/// A device's display name, or `"unknown"` when the host has none.
 fn label(device: &cpal::Device) -> String {
     device
         .description()

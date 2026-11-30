@@ -9,7 +9,7 @@ publish = false
 [dependencies]
 nsh-core = "0.7.2"
 nsh-base = "0.7.2"
-cpal = { version = "0.18.2", features = ["pipewire"] }
+cpal = "0.18.2"
 anyhow = "1.0.105"
 font-loader = "0.11.0"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
@@ -26,3 +26,6 @@ axum = { version = "0.8", features = ["ws"] }
 [target.'cfg(target_os = "linux")'.dependencies]
 arboard = { version = "3.6", default-features = false, features = ["wayland-data-control"] }
 pipewire = { version = "0.10", features = ["v0_3_53"] }
+# PipeWire is cpal's default Linux host; the feature stays Linux-only so
+# CoreAudio and WASAPI builds do not enable it.
+cpal = { version = "0.18.2", features = ["pipewire"] }

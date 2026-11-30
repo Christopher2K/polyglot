@@ -96,19 +96,53 @@ impl SecretStore for KeyringStore {
     }
 }
 
-/// The storage state a keyring error means.
+/// The storage state a keyring error means while probing the store.
+///
+/// The `v1` feature selects one native store per platform:
+///
+/// - **Keychain** returns `NoStorageAccess` when the login keychain is
+///   locked, disabled, read-only, missing, or corrupt, `NoEntry` when the
+///   item is absent, and `PlatformFailure` for its other OSStatus codes
+///   (including a missing entitlement).
+/// - **Credential Manager** returns `NoEntry` for `ERROR_NOT_FOUND`,
+///   `NoStorageAccess` for `ERROR_NO_SUCH_LOGON_SESSION`, and
+///   `PlatformFailure` for its other Win32 errors.
+/// - **Secret Service** returns `NoStorageAccess` while the service or item is
+///   locked, prompts, or has no result, `NoEntry` when nothing matches,
+///   `Ambiguous` for duplicate matches, `NotSupportedByStore` for operations
+///   it does not implement, and `PlatformFailure` when the service cannot be
+///   reached.
+///
+/// `NoDefaultStore` is how `v1` reports that the platform store failed to
+/// initialize, so it means no usable store rather than a failed operation.
+/// `Invalid("platform", _)` identifies a platform the `v1` dispatcher does not
+/// support.
 fn storage_state(error: &KeyringError) -> StorageState {
     match error {
         KeyringError::NoStorageAccess(_) => StorageState::Locked,
-        KeyringError::NoDefaultStore
-        | KeyringError::PlatformFailure(_)
-        | KeyringError::NotSupportedByStore(_) => StorageState::Unavailable,
+        KeyringError::NoDefaultStore | KeyringError::PlatformFailure(_) => {
+            StorageState::Unavailable
+        }
+        // Secret Service reports unsupported operations (such as deleting the
+        // default collection); a probe never asks for one.
+        KeyringError::NotSupportedByStore(_) => StorageState::Unavailable,
         KeyringError::Invalid(parameter, _) if parameter == "platform" => StorageState::Unsupported,
+        // A duplicated probe entry means the store answered but holds
+        // inconsistent data; it is still reachable.
+        KeyringError::Ambiguous(_) => StorageState::Available,
         _ => StorageState::Unavailable,
     }
 }
 
-/// The store error a keyring error means.
+/// The store error a keyring error means for read, write, and delete.
+///
+/// The platform origins are the same as [`storage_state`]. `NoDefaultStore`
+/// and `PlatformFailure` keep their probe meaning; the decoding variants mean
+/// the stored value or the store's own format is unusable. `TooLong` comes from
+/// Credential Manager's attribute limits, and `Invalid` covers empty names or
+/// invalid modifiers on all three stores, so both are operation failures rather
+/// than corruption. Secret Service's `Ambiguous` means more than one credential
+/// matched, which is a data problem in the store.
 fn store_error(error: KeyringError) -> StoreError {
     match error {
         KeyringError::NoStorageAccess(_) => StoreError::Locked,
@@ -118,7 +152,8 @@ fn store_error(error: KeyringError) -> StoreError {
         KeyringError::BadEncoding(_)
         | KeyringError::BadDataFormat(_, _)
         | KeyringError::BadStoreFormat(_)
-        | KeyringError::TooLong(_, _) => StoreError::Corrupt,
+        | KeyringError::Ambiguous(_) => StoreError::Corrupt,
+        KeyringError::TooLong(_, _) | KeyringError::Invalid(_, _) => StoreError::Failed,
         _ => StoreError::Failed,
     }
 }

@@ -25,9 +25,17 @@ pub struct Fonts;
 #[module]
 impl Fonts {
     pub fn get_system_fonts() -> Vec<Instance<SystemFont>> {
-        system_fonts::query_all()
-            .iter()
-            .map(|font| Instance::new(SystemFont { name: font.clone() }))
+        // Hosts report aliases and duplicates (notably macOS and Windows), so
+        // normalize the list before it reaches the picker.
+        let mut names: Vec<String> = system_fonts::query_all()
+            .into_iter()
+            .filter(|name| !name.trim().is_empty())
+            .collect();
+        names.sort_unstable();
+        names.dedup();
+        names
+            .into_iter()
+            .map(|name| Instance::new(SystemFont { name }))
             .collect()
     }
 }
