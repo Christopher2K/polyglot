@@ -1,7 +1,7 @@
 import { Badge, Button, Icon, SelectField, Typography } from "@app/components";
 import { switchTab } from "@app/routing";
 import { theme, useThemeColors } from "@app/styles/theme";
-import { effect, View } from "nsh";
+import { effect, platform, signal, View } from "nsh";
 import { Audio, type TranslationFailure } from "polyglot-native";
 import {
   AVAILABLE_LANGUAGES,
@@ -15,12 +15,31 @@ import { InputMeter } from "./input-meter";
 /** How often the meter reads the level the Rust capture publishes. */
 const LEVEL_POLL_MS = 100;
 
-const microphones = Audio.getAudioDevices().map((device) => {
-  return {
-    value: device.id,
-    title: device.name,
-  };
-});
+/** Guidance when the system reports no capture devices. */
+const noMicrophoneNote = () =>
+  platform.select({
+    macos:
+      "No microphone found. Connect one, or allow access in System Settings → Privacy & Security → Microphone.",
+    windows:
+      "No microphone found. Connect one, or allow access in Settings → Privacy → Microphone.",
+    linux:
+      "No microphone found. Connect one, or check your PipeWire or ALSA sources.",
+    default: "No microphone found. Connect one, or allow microphone access.",
+  }) ?? "No microphone found. Connect one, or allow microphone access.";
+
+/** Guidance when the selected device cannot be opened for metering. */
+const meterUnavailableNote = () =>
+  platform.select({
+    macos:
+      "The microphone didn't open. Allow access in System Settings → Privacy & Security → Microphone, or choose another device.",
+    windows:
+      "The microphone didn't open. Allow access in Settings → Privacy → Microphone, or choose another device.",
+    linux:
+      "The microphone didn't open. Check that it is connected and not in use, or choose another source.",
+    default:
+      "The microphone didn't open. Choose another device or check microphone access.",
+  }) ??
+  "The microphone didn't open. Choose another device or check microphone access.";
 
 const languages = Object.entries(AVAILABLE_LANGUAGES).map(([value, title]) => {
   return {
@@ -32,6 +51,18 @@ const languages = Object.entries(AVAILABLE_LANGUAGES).map(([value, title]) => {
 /** Active-session microphone and language controls. */
 export const TranslationSessionCard = () => {
   const colors = useThemeColors();
+  const meterFailed = signal(false);
+  const microphones = () =>
+    LiveState.audioDevices().map((device) => ({
+      value: device.id,
+      title: device.name,
+    }));
+  const microphoneNote = () => {
+    if (LiveState.audioDevices().length === 0) {
+      return noMicrophoneNote();
+    }
+    return meterFailed() ? meterUnavailableNote() : "";
+  };
 
   // Meter the selected device while this screen is up. Leaving the screen or
   // switching device stops the stream; a live session owns the same capture
@@ -42,12 +73,15 @@ export const TranslationSessionCard = () => {
     const status = LiveState.session().status;
     const locked = locksSettings(status);
 
+    meterFailed.set(false);
+
     if (!device) return;
 
     try {
       Audio.startInputMonitor(device.id);
     } catch {
-      // Busy, unplugged, or not permitted: the meter stays at silence.
+      // Busy, unplugged, or not permitted: explain the silence instead.
+      meterFailed.set(true);
       return;
     }
 
@@ -194,12 +228,13 @@ export const TranslationSessionCard = () => {
         >
           <SelectField
             label="Microphone"
-            items={microphones}
-            value={LiveState.selectedAudioInput()?.name}
+            items={microphones()}
+            value={LiveState.selectedAudioInput()?.id}
+            hint={microphoneNote()}
             disabled={locked()}
             onChange={({ value }) => {
               if (value) {
-                const audioInput = Audio.getAudioDevices().find(
+                const audioInput = LiveState.audioDevices().find(
                   (device) => device.id === value,
                 );
 

@@ -60,9 +60,39 @@ const readSnapshot = (): TranslationSnapshot => {
   }
 };
 
+/** The capture devices without trusting the native module to exist. */
+const readAudioDevices = (): InputDevice[] => {
+  try {
+    return Audio.getAudioDevices();
+  } catch {
+    return [];
+  }
+};
+
+/** Whether two enumerations name the same devices in the same order. */
+const sameAudioDevices = (left: InputDevice[], right: InputDevice[]) =>
+  left.length === right.length &&
+  left.every((device, index) => {
+    const other = right[index];
+    return (
+      device.id === other.id &&
+      device.name === other.name &&
+      device.isDefault === other.isDefault
+    );
+  });
+
+/** The system default device, or the first one when none is marked. */
+const defaultAudioInput = (devices: InputDevice[]): InputDevice | null =>
+  devices.find((device) => device.isDefault) ?? devices[0] ?? null;
+
+const initialAudioDevices = readAudioDevices();
+
 const properties = {
+  audioDevices: signal<InputDevice[]>(initialAudioDevices, {
+    equals: sameAudioDevices,
+  }),
   selectedAudioInput: signal<InputDevice | null>(
-    Audio.getAudioDevices().find((d) => d.isDefault) ?? null,
+    defaultAudioInput(initialAudioDevices),
   ),
   inputLanguage: signal<LanguageCode>("fr"),
   outputLanguage: signal<LanguageCode>("en"),
@@ -73,6 +103,19 @@ const properties = {
 } as const;
 
 const actions = {
+  /** Re-enumerates the capture devices, keeping the selected one while it
+   * remains present and otherwise falling back to the system default. */
+  refreshAudioDevices: () => {
+    const devices = readAudioDevices();
+    properties.audioDevices.set(devices);
+
+    const selected = properties.selectedAudioInput();
+    if (selected && devices.some((device) => device.id === selected.id)) {
+      return;
+    }
+
+    properties.selectedAudioInput.set(defaultAudioInput(devices));
+  },
   updateInputLanguage: (languageCode: LanguageCode) =>
     properties.inputLanguage.set(languageCode),
   updateOutputLanguage: (languageCode: LanguageCode) =>

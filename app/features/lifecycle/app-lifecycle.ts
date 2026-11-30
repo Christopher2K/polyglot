@@ -157,6 +157,9 @@ export const AppLifecycle = {
 
     try {
       Application.setQuitMode("explicit");
+      // Logout, restart, and shutdown must let Rust stop capture and the
+      // overlay server before the app exits.
+      Application.setQuitRequestOptions({ system: true });
     } catch {
       // Off the desktops the app has no lifecycle to configure.
     }
@@ -176,18 +179,35 @@ export const AppLifecycle = {
     effect(() => {
       const title = trayTitle();
       const active = running(sessionStatus());
-      Tray.set({
-        icon: trayIcons[colorScheme()][active ? "active" : "idle"],
-        tooltip: `Polyglot — ${title}`,
-        title: [{ text: title }],
-        menu: trayMenu(),
-        onClick: showWindow,
-      });
+      try {
+        Tray.set({
+          icon: trayIcons[colorScheme()][active ? "active" : "idle"],
+          tooltip: `Polyglot — ${title}`,
+          title: [{ text: title }],
+          menu: trayMenu(),
+          onClick: showWindow,
+        });
+      } catch {
+        // A host without a tray keeps running without one.
+      }
+    });
+
+    // Capture devices come and go while the controller runs: re-enumerate
+    // when the window regains focus and when a session releases the device.
+    let sessionWasActive = running(sessionStatus());
+    effect(() => {
+      const focused = windowState()?.focused ?? false;
+      const active = running(sessionStatus());
+      if (focused || (sessionWasActive && !active)) {
+        LiveState.refreshAudioDevices();
+      }
+      sessionWasActive = active;
     });
 
     try {
       Application.on("quitRequest", requestQuit);
       Application.on("reopen", showWindow);
+      // macOS never reports secondInstance; its Dock relaunch arrives as reopen.
       Application.on("secondInstance", showWindow);
     } catch {
       // Off the desktops these events never arrive.

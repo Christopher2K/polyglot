@@ -12,7 +12,7 @@ import {
 import { OverlayBridge } from "@app/features/overlay/overlay-bridge";
 import { switchTab } from "@app/routing";
 import { theme, useThemeColors } from "@app/styles/theme";
-import { effect, signal, View } from "nsh";
+import { effect, platform, signal, View } from "nsh";
 import {
   Balance,
   type BalanceOutcome,
@@ -56,6 +56,19 @@ const unavailableStatus: CredentialStatus = {
   projectVerified: false,
   organizationVerified: false,
 };
+
+/** The operating system's credential store, named as its own UI does. */
+const storageName =
+  platform.select({
+    macos: "the Keychain",
+    windows: "Credential Manager",
+    linux: "Secret Service",
+    default: "secure storage",
+  }) ?? "secure storage";
+
+/** `text` with its first character uppercased, for the start of a sentence. */
+const capitalized = (text: string) =>
+  text.charAt(0).toUpperCase() + text.slice(1);
 
 /** Settings controller backed by the native credential and balance modules. */
 export const SettingsScreen = () => {
@@ -160,15 +173,15 @@ export const SettingsScreen = () => {
 
   const storageNote = () => {
     if (!credentialStatus()) {
-      return "Checking secure storage…";
+      return `Checking ${storageName}…`;
     }
     switch (storage()) {
       case "secure":
-        return "Secret Service is unlocked. Keys never cross into controller state, settings files, URLs, logs, or overlay payloads.";
+        return `${capitalized(storageName)} is available. Keys never cross into controller state, settings files, URLs, logs, or overlay payloads.`;
       case "locked":
-        return "Secret Service is locked. Keys entered now are kept in memory only and are gone when Polyglot quits. Unlock it, then reopen Settings to save to the keychain.";
+        return `${capitalized(storageName)} is locked. Keys entered now are kept in memory only and are gone when Polyglot quits. Unlock it, then reopen Settings to save to ${storageName}.`;
       case "unavailable":
-        return "Secure storage is unavailable. Keys entered now are kept in memory only and are gone when Polyglot quits.";
+        return `${capitalized(storageName)} is unavailable. Keys entered now are kept in memory only and are gone when Polyglot quits.`;
     }
   };
 
@@ -210,9 +223,9 @@ export const SettingsScreen = () => {
   const removalMessage = (outcome: CredentialResult["outcome"]) => {
     switch (outcome) {
       case "storageUnavailable":
-        return "Secure storage is locked. Unlock it and try again.";
+        return `${capitalized(storageName)} is locked. Unlock it and try again.`;
       case "storageFailed":
-        return "Secure storage couldn't remove the key. Try again.";
+        return `Couldn't remove the key from ${storageName}. Try again.`;
       default:
         return "Couldn't remove the key. Try again.";
     }
@@ -263,9 +276,9 @@ export const SettingsScreen = () => {
       case "missing":
         return "Required for real-time translation";
       case "locked":
-        return "Secure storage is locked";
+        return `${capitalized(storageName)} is locked`;
       case "unavailable":
-        return "Secure storage is unavailable";
+        return `${capitalized(storageName)} is unavailable`;
       case "session":
         return "Saved this session · real-time access checked at Start";
       case "configured":
@@ -282,9 +295,9 @@ export const SettingsScreen = () => {
       case "missing":
         return "Optional · only needed for balance display";
       case "locked":
-        return "Secure storage is locked";
+        return `${capitalized(storageName)} is locked`;
       case "unavailable":
-        return "Secure storage is unavailable";
+        return `${capitalized(storageName)} is unavailable`;
       case "session":
         return "Saved this session · read-only balance access";
       case "configured":
@@ -308,9 +321,9 @@ export const SettingsScreen = () => {
       case "missingKey":
         return "No organization key";
       case "storageLocked":
-        return "secure storage is locked";
+        return `${storageName} is locked`;
       case "storageUnavailable":
-        return "secure storage is unavailable";
+        return `${storageName} is unavailable`;
       case "invalid":
         return "Soniox rejected the organization key";
       case "permission":
