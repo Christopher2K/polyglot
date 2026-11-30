@@ -46,3 +46,26 @@ jobs:
 
       - name: Run release gates
         run: nix develop --command bun run release check
+
+  release-gates-macos:
+    name: Release gates (macOS)
+    runs-on: macos-15
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@v32.1.0
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Install JavaScript dependencies
+        run: nix develop --command bun install --frozen-lockfile
+
+      - name: Run release gates
+        run: nix develop --command bun run release check
