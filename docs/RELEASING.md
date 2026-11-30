@@ -4,6 +4,14 @@ Polyglot releases are a GitHub Release tarball built with `nsh package` and the 
 
 Everything below runs from the repository root inside `devenv shell`.
 
+## Platform targets
+
+Linux is the only release target; macOS is a development host only and Windows is not supported.
+
+Windows is deferred and unverified; do not claim support for it.
+
+A macOS package would first need `NSMicrophoneUsageDescription` in the bundled `Info.plist`. macOS TCC terminates an app that opens the microphone without that key, and `nsh package --target macos` does not write it: the `Contents/Info.plist` it produces has no usage description. Supplying one is a prerequisite for any future macOS package, after which macOS would still need its own acceptance program, as [`SPECIFICATION.md`](../SPECIFICATION.md#6-proposed-release-scope) §6 records.
+
 ## Versioning
 
 - `nsh.json` is the single source of truth for the app version (`version`), build number (`build`), and bundle id (`id`).
@@ -96,7 +104,7 @@ The tag points to the generated pin commit. The archive was built from its paren
 
 ## CI
 
-`.github/workflows/ci.yml` runs on pull requests, pushes to `main`, `v*` tags, and manual dispatch. It installs Nix on `ubuntu-24.04`, restores the Nix store cache, runs `bun install --frozen-lockfile`, then runs `bun run release check` inside `nix develop`.
+`.github/workflows/ci.yml` runs on pull requests, pushes to `main`, `v*` tags, and manual dispatch. It runs the release gates twice: on `ubuntu-24.04`, and on `macos-15` (Apple silicon) to cover the development host. The Linux job restores the Nix store cache; both install Nix, run `bun install --frozen-lockfile`, then run `bun run release check` inside `nix develop`. macOS runs the same gates because that command refuses the Linux packaging steps instead of building them.
 
 CI uses the flake devShell, so keep its packages in sync with `devenv.nix`. It verifies the code and Nix formatting. The separate **Release** workflow builds, pins, tags, publishes, and verifies the published Nix package; neither workflow runs the acceptance matrix.
 

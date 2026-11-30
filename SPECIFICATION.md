@@ -146,6 +146,7 @@ An independent streamer who:
 | --- | --- | --- |
 | Native Shell desktop app | Required on Linux | Signed and polished distribution |
 | Linux x86_64 and aarch64 | Required MVP; NixOS is the first validation environment | Additional distributions after the acceptance matrix passes |
+| macOS | Development host only; deferred for release | Support only after a separate platform acceptance program |
 | Windows | Deferred; architecture must not prevent support | Support only after a separate platform acceptance program |
 | Soniox project API key | Required | Guided key validation and permission diagnostics |
 | Soniox organization balance | Required when an organization key is supplied | Additional usage/cost views |
