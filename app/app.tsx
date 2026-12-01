@@ -40,12 +40,16 @@ function App() {
   // The session lives in Rust and must stay visible from every section, so
   // the controller polls it here rather than on the Live screen.
   effect(() => {
-    LiveState.refreshSession();
-    const timer = setInterval(LiveState.refreshSession, SESSION_POLL_MS);
+    const poll = () => {
+      LiveState.refreshSession();
+      AppLifecycle.syncTray(LiveState.session().status);
+    };
+    poll();
+    const timer = setInterval(poll, SESSION_POLL_MS);
     return () => clearInterval(timer);
   });
 
-  const status = () => LiveState.session().status;
+  const status = () => LiveState.sessionStatus();
   const sessionState = () => ({
     label: sessionLabel(
       status(),

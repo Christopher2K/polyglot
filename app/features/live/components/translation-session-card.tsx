@@ -113,7 +113,7 @@ export const TranslationSessionCard = () => {
   // the meter returns once the translation releases the device.
   effect(() => {
     const device = LiveState.selectedAudioInput();
-    const status = LiveState.session().status;
+    const status = LiveState.sessionStatus();
     const access = LiveState.microphoneAccess();
     const locked = locksSettings(status);
 
@@ -156,7 +156,7 @@ export const TranslationSessionCard = () => {
     };
   });
 
-  const status = () => LiveState.session().status;
+  const status = () => LiveState.sessionStatus();
   const locked = () => locksSettings(status());
   const input = () => languageName(LiveState.inputLanguage());
   const output = () => languageName(LiveState.outputLanguage());

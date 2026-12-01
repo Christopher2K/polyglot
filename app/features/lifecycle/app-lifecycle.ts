@@ -51,11 +51,11 @@ const hideToTray = () => {
 const canStart = computed(() => LiveState.selectedAudioInput() !== null);
 
 /** The current session state, as the tray names it. */
-const sessionStatus = computed(() => LiveState.session().status);
+const sessionStatus = computed(() => LiveState.sessionStatus());
 
 /** The short status word beside the tray icon. */
-const trayTitle = computed(() => {
-  switch (sessionStatus()) {
+const titleFor = (status: string) => {
+  switch (status) {
     case "starting":
       return "Starting";
     case "live":
@@ -67,16 +67,7 @@ const trayTitle = computed(() => {
     default:
       return "Idle";
   }
-});
-
-/** The full status line at the top of the tray menu. */
-const statusLine = computed(() =>
-  sessionLabel(
-    sessionStatus(),
-    LiveState.inputLanguage(),
-    LiveState.outputLanguage(),
-  ),
-);
+};
 
 /** Whether either preview has text to clear. */
 const hasCaptions = computed(() => {
@@ -90,13 +81,19 @@ const hasCaptions = computed(() => {
 });
 
 /** The tray menu, derived from the same state as the controller. */
-const trayMenu = (): MenuItem[] => {
-  const status = sessionStatus();
+const trayMenu = (status: string): MenuItem[] => {
   const active = running(status);
   const serverRunning = OverlayBridge.status().running;
 
   return [
-    { label: `Status: ${statusLine()}`, disabled: true },
+    {
+      label: `Status: ${sessionLabel(
+        status,
+        LiveState.inputLanguage(),
+        LiveState.outputLanguage(),
+      )}`,
+      disabled: true,
+    },
     { type: "separator" },
     { label: "Open Polyglot", onSelect: showWindow },
     {
@@ -117,6 +114,42 @@ const trayMenu = (): MenuItem[] => {
     { type: "separator" },
     { label: "Quit Polyglot", onSelect: requestQuit },
   ];
+};
+
+/** What the tray last showed, so an unchanged state is not re-applied. */
+let trayKey = "";
+
+/** Applies the tray for `status`, skipping a state nothing has changed in. */
+const applyTray = (status: string) => {
+  const theme = colorScheme();
+  const key = [
+    status,
+    theme,
+    OverlayBridge.status().running,
+    hasCaptions(),
+    canStart(),
+    LiveState.inputLanguage(),
+    LiveState.outputLanguage(),
+  ].join("|");
+  if (key === trayKey) {
+    return;
+  }
+  trayKey = key;
+
+  const title = titleFor(status);
+
+  try {
+    Tray.set({
+      icon: trayIcons[theme][running(status) ? "active" : "idle"],
+      tooltip: `Polyglot — ${title}`,
+      title: [{ text: title }],
+      menu: trayMenu(status),
+      onClick: showWindow,
+    });
+  } catch (error) {
+    // A host without a tray keeps running without one; keep the reason.
+    console.error("polyglot: tray update failed", error);
+  }
 };
 
 let quitting = false;
@@ -164,6 +197,13 @@ export const AppLifecycle = {
       // Off the desktops the app has no lifecycle to configure.
     }
 
+    try {
+      // macOS naps hidden apps, which stops the timers behind the tray.
+      NativeLifecycle.keepAwake();
+    } catch {
+      // A platform without the native module has no activity to hold.
+    }
+
     // Balance polling pauses while the controller is hidden or minimized.
     effect(() => {
       const state = windowState();
@@ -174,22 +214,12 @@ export const AppLifecycle = {
       }
     });
 
-    // The tray follows the session, the overlay, and the theme, but only
-    // rebuilds when one of them actually changes.
+    // The theme and the overlay rebuild the tray at once; the session status
+    // arrives from the app root, which polls it and owns the only instance the
+    // controller's own screens read.
     effect(() => {
-      const title = trayTitle();
-      const active = running(sessionStatus());
-      try {
-        Tray.set({
-          icon: trayIcons[colorScheme()][active ? "active" : "idle"],
-          tooltip: `Polyglot — ${title}`,
-          title: [{ text: title }],
-          menu: trayMenu(),
-          onClick: showWindow,
-        });
-      } catch {
-        // A host without a tray keeps running without one.
-      }
+      colorScheme();
+      applyTray(LiveState.session().status);
     });
 
     // Capture devices come and go while the controller runs: re-enumerate
@@ -213,6 +243,8 @@ export const AppLifecycle = {
       // Off the desktops these events never arrive.
     }
   },
+  /** Applies the tray for a polled session status. */
+  syncTray: (status: string) => applyTray(status),
   /** Hides the controller without stopping anything. */
   hideToTray: () => hideToTray(),
 } as const;

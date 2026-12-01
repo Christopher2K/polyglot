@@ -1,4 +1,4 @@
-import { signal } from "nsh";
+import { computed, signal } from "nsh";
 import {
   Audio,
   type InputDevice,
@@ -114,6 +114,10 @@ const properties = {
   }),
 } as const;
 
+/** The session's status alone, so effects that only care about it do not
+ * re-run on every partial caption. */
+const sessionStatus = computed(() => properties.session().status);
+
 const actions = {
   /** Re-enumerates the capture devices, keeping the selected one while it
    * remains present and otherwise falling back to the system default. */
@@ -180,4 +184,5 @@ const actions = {
 export const LiveState = {
   ...properties,
   ...actions,
+  sessionStatus,
 } as const;

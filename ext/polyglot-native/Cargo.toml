@@ -40,3 +40,9 @@ objc2-av-foundation = { version = "0.3.2", default-features = false, features = 
   "AVMediaFormat",
   "block2",
 ] }
+# App Nap suspension, which stops the tray's timers while hidden.
+objc2-foundation = { version = "0.3.2", default-features = false, features = [
+  "std",
+  "NSProcessInfo",
+  "NSString",
+] }
