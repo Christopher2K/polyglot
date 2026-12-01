@@ -92,6 +92,9 @@ export const TranslationSessionCard = () => {
     if (LiveState.audioDevices().length === 0) {
       return noMicrophoneNote();
     }
+    if (access === "notDetermined") {
+      return "Waiting for microphone access…";
+    }
     switch (monitorStatus()) {
       case "permissionDenied":
         return permissionNote("denied");
@@ -118,6 +121,15 @@ export const TranslationSessionCard = () => {
 
     if (!device) return;
 
+    if (access === "notDetermined") {
+      // Ask before opening: macOS blocks a capture open until its prompt is
+      // answered, which would stall the engine thread and the whole window.
+      void Audio.requestMicrophoneAccess()
+        .then(LiveState.refreshMicrophoneAccess)
+        .catch(LiveState.refreshMicrophoneAccess);
+      return;
+    }
+
     let result: MonitorStatus;
     try {
       result = Audio.startInputMonitor(device.id);
@@ -130,14 +142,6 @@ export const TranslationSessionCard = () => {
       return;
     }
 
-    // The first capture may be waiting on the system's permission prompt:
-    // ask once the user has answered, so a denial replaces the silent meter
-    // with guidance instead of a dead level.
-    const promptCheck =
-      access === "notDetermined"
-        ? setTimeout(() => LiveState.refreshMicrophoneAccess(), 1_500)
-        : null;
-
     const timer = setInterval(() => {
       const level = Audio.getInputLevel();
       LiveState.updateInputLevel(level === null ? null : Math.round(level));
@@ -145,9 +149,6 @@ export const TranslationSessionCard = () => {
 
     return () => {
       clearInterval(timer);
-      if (promptCheck !== null) {
-        clearTimeout(promptCheck);
-      }
       if (!locked) {
         Audio.stopInputMonitor();
       }

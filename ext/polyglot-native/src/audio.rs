@@ -152,6 +152,14 @@ impl Audio {
         permission::access()
     }
 
+    /// Asks for microphone access and resolves once the user has answered.
+    ///
+    /// macOS shows its prompt here instead of while a capture stream opens,
+    /// which the system blocks until the prompt is answered.
+    pub async fn request_microphone_access() -> MicrophoneAccess {
+        permission::request().await
+    }
+
     /// Starts level metering on the device `id`, replacing any other stream.
     ///
     /// Idempotent for the device already being metered, so the screen that

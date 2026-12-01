@@ -18,7 +18,7 @@ pub enum MicrophoneAccess {
     Denied,
     /// Policy denies it; the user cannot change it here.
     Restricted,
-    /// macOS has not asked yet; opening a stream shows the prompt.
+    /// macOS has not asked yet; request access before opening a stream.
     NotDetermined,
 }
 
@@ -34,17 +34,29 @@ pub(crate) fn access() -> MicrophoneAccess {
     }
 }
 
-/// Whether a capture stream may be opened; macOS asks while undecided.
+/// Whether a capture stream may be opened; macOS asks before it is allowed.
 pub(crate) fn allows_capture() -> bool {
-    matches!(
-        access(),
-        MicrophoneAccess::Authorized | MicrophoneAccess::NotDetermined
-    )
+    access() == MicrophoneAccess::Authorized
+}
+
+/// Asks the OS for microphone access, resolving once the user has answered.
+pub(crate) async fn request() -> MicrophoneAccess {
+    #[cfg(target_os = "macos")]
+    {
+        macos::request().await
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        MicrophoneAccess::Authorized
+    }
 }
 
 #[cfg(target_os = "macos")]
 mod macos {
+    use block2::RcBlock;
+    use objc2::runtime::Bool;
     use objc2_av_foundation::{AVAuthorizationStatus, AVCaptureDevice, AVMediaTypeAudio};
+    use tokio::sync::oneshot;
 
     use super::MicrophoneAccess;
 
@@ -67,5 +79,35 @@ mod macos {
         } else {
             MicrophoneAccess::NotDetermined
         }
+    }
+
+    /// Shows the system prompt and resolves with what the user chose.
+    ///
+    /// Asking here, before any stream is opened, keeps the CoreAudio open path
+    /// out of the wait: macOS blocks it until the prompt is answered.
+    pub(super) async fn request() -> MicrophoneAccess {
+        if access() != MicrophoneAccess::NotDetermined {
+            return access();
+        }
+        // Safety: AVMediaTypeAudio is the constant above.
+        let Some(media) = (unsafe { AVMediaTypeAudio }) else {
+            return MicrophoneAccess::Authorized;
+        };
+
+        let (sender, receiver) = oneshot::channel();
+        // The block may be called more than once in theory; the first answer
+        // wins and later ones have nothing left to send.
+        let sender = std::sync::Mutex::new(Some(sender));
+        let handler = RcBlock::new(move |_granted: Bool| {
+            if let Some(sender) = sender.lock().unwrap().take() {
+                let _ = sender.send(access());
+            }
+        });
+        // Safety: AVFoundation copies the block and calls it once.
+        unsafe {
+            AVCaptureDevice::requestAccessForMediaType_completionHandler(media, &handler);
+        }
+
+        receiver.await.unwrap_or_else(|_| access())
     }
 }
