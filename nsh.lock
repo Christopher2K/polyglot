@@ -3,7 +3,7 @@
   "packages": [
     {
       "name": "polyglot-native",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "path": "ext/polyglot-native",
       "module": "polyglot-native"
     }

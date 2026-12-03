@@ -5,7 +5,7 @@
   "scripts": {
     "format": "biome check --write --unsafe",
     "overlay:build": "bun build web/overlay/main.ts --outfile ext/polyglot-native/assets/overlay.js --target browser --format iife --minify",
-    "overlay:check": "tsc -p web/overlay && bun build web/overlay/main.ts --outfile .nsh/overlay-check.js --target browser --format iife --minify && cmp -s .nsh/overlay-check.js ext/polyglot-native/assets/overlay.js",
+    "overlay:check": "tsc -p web/overlay && bun build web/overlay/main.ts --outfile .nsh/overlay-check.js --target browser --format iife --minify && bun scripts/check-overlay.ts",
     "release": "bun scripts/release.ts"
   },
   "devDependencies": {

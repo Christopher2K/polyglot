@@ -1,7 +1,9 @@
 name: Release
 
-# Alpha release workflow: the Linux acceptance matrix is intentionally skipped.
-# The release gates and the published-Nix build are the release checks.
+# Alpha release workflow: it builds the Linux, macOS, and Windows artifacts
+# without Developer ID, notarization, or Authenticode signing, then pins the
+# Linux artifact for Nix and publishes one GitHub Release. Graphical acceptance
+# matrices are intentionally skipped while Polyglot is an alpha.
 
 on:
   workflow_dispatch:
@@ -11,16 +13,283 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
-    name: Build, tag, and publish
+  prepare:
+    name: Prepare release
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 15
+
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      commit: ${{ steps.meta.outputs.commit }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
 
     steps:
       - name: Check out main
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Prepare release
+        id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git checkout -B main
+          version="$(jq -r .version nsh.json)"
+          if ! printf '%s' "$version" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$'; then
+            echo "nsh.json version '$version' is not semver" >&2
+            exit 1
+          fi
+          if git rev-parse --verify --quiet "refs/tags/v${version}" >/dev/null; then
+            echo "Tag v${version} already exists" >&2
+            exit 1
+          fi
+          if gh release view "v${version}" >/dev/null 2>&1; then
+            echo "Release v${version} already exists" >&2
+            exit 1
+          fi
+
+          notes_dir="${RUNNER_TEMP}/release-notes"
+          notes="${notes_dir}/release-notes.md"
+          mkdir -p "$notes_dir"
+          if [ -f "notes/v${version}.md" ]; then
+            cp "notes/v${version}.md" "$notes"
+          else
+            previous="$(git describe --tags --abbrev=0 --match 'v*' HEAD 2>/dev/null || true)"
+            {
+              echo "# Polyglot v${version}"
+              echo
+              echo "## Changes"
+              if [ -n "$previous" ]; then
+                git log "${previous}..HEAD" --no-merges --pretty='- %s (%h)'
+              else
+                git log --no-merges --pretty='- %s (%h)'
+              fi
+            } > "$notes"
+          fi
+          if [ ! -s "$notes" ]; then
+            echo "release notes are empty: $notes" >&2
+            exit 1
+          fi
+
+          core_version="${version%%+*}"
+          if [[ "$core_version" == *-* ]]; then
+            prerelease=true
+          else
+            prerelease=false
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "prerelease=${prerelease}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload release notes
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/release-notes/release-notes.md
+          if-no-files-found: error
+          retention-days: 7
+
+  build:
+    name: Build (${{ matrix.target }} ${{ matrix.arch }})
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux
+            arch: x86_64
+            format: tar.gz
+            runner: ubuntu-24.04
+            artifact: dist-linux-x86_64
+          - target: macos
+            arch: arm64
+            format: zip
+            runner: macos-15
+            artifact: dist-macos-arm64
+          - target: windows
+            arch: x86_64
+            format: zip
+            runner: windows-2022
+            artifact: dist-windows-x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+
+    steps:
+      - name: Check out the release commit
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.commit }}
+          fetch-depth: 0
+
+      - name: Install Nix
+        if: matrix.target != 'windows'
+        uses: cachix/install-nix-action@v32.1.0
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Cache Nix store
+        if: matrix.target == 'linux'
+        uses: nix-community/cache-nix-action@v7.0.2
+        with:
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('**/*.nix', '**/flake.lock') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-
+          gc-max-store-size-linux: 6G
+
+      - name: Install Bun
+        if: matrix.target == 'windows'
+        uses: oven-sh/setup-bun@v2.2.0
+        with:
+          bun-version: 1.4.4
+
+      - name: Install Rust
+        if: matrix.target == 'windows'
+        shell: pwsh
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal --component rustfmt --component clippy
+          rustup default 1.99.1
+          rustc --version
+
+      - name: Install NSH
+        if: matrix.target == 'windows'
+        run: bun scripts/ci/install-nsh.ts
+
+      - name: Install JavaScript dependencies
+        if: matrix.target != 'windows'
+        run: nix develop --command bun install --frozen-lockfile
+
+      - name: Install JavaScript dependencies (Windows)
+        if: matrix.target == 'windows'
+        run: bun install --frozen-lockfile
+
+      - name: Download release notes
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/release-notes
+
+      - name: Build and verify
+        if: matrix.target != 'windows'
+        run: |
+          set -euo pipefail
+          nix develop --command bun run release build --notes "${RUNNER_TEMP}/release-notes/release-notes.md"
+          nix develop --command bun run release verify
+
+      - name: Build (Windows)
+        if: matrix.target == 'windows'
+        shell: pwsh
+        run: bun run release build --notes "$env:RUNNER_TEMP/release-notes/release-notes.md"
+
+      - name: Verify (Windows)
+        if: matrix.target == 'windows'
+        run: bun run release verify
+
+      - name: Upload the release directory
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/v${{ needs.prepare.outputs.version }}
+          if-no-files-found: error
+          retention-days: 7
+
+  pin-tag:
+    name: Pin and tag
+    needs:
+      - prepare
+      - build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: write
+
+    steps:
+      - name: Check out the release commit
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.commit }}
+          fetch-depth: 0
+
+      - name: Configure the release git identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@v32.1.0
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Cache Nix store
+        uses: nix-community/cache-nix-action@v7.0.2
+        with:
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('**/*.nix', '**/flake.lock') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-
+          gc-max-store-size-linux: 6G
+
+      - name: Install JavaScript dependencies
+        run: nix develop --command bun install --frozen-lockfile
+
+      - name: Download the Linux release directory
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: dist-linux-x86_64
+          path: ${{ runner.temp }}/linux-dist
+
+      - name: Restore the Linux release directory
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          COMMIT: ${{ needs.prepare.outputs.commit }}
+        run: |
+          set -euo pipefail
+          source_dir="${RUNNER_TEMP}/linux-dist"
+          jq -e --arg version "$VERSION" --arg commit "$COMMIT" \
+            '.version == $version and .commit == $commit and
+             .target == "linux" and (.arch // .architecture) == "x86_64" and
+             .format == "tar.gz"' \
+            "${source_dir}/release.json" >/dev/null
+          mkdir -p "dist/v${VERSION}"
+          cp -R "${source_dir}/." "dist/v${VERSION}/"
+
+      - name: Pin the artifact for Nix
+        if: ${{ needs.prepare.outputs.prerelease != 'true' }}
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          nix develop --command bun run release pin
+          git add nix/release.nix
+          if git diff --cached --quiet; then
+            echo "Nix pin already committed."
+          else
+            git commit -m "chore(release): pin v${VERSION} for Nix"
+            git push origin HEAD:main
+          fi
+
+      - name: Tag the release
+        run: |
+          set -euo pipefail
+          git checkout -B main
+          nix develop --command bun run release tag --push
+
+  publish:
+    name: Publish
+    needs:
+      - prepare
+      - pin-tag
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: write
+
+    steps:
+      - name: Check out main with the Nix pin
         uses: actions/checkout@v7.0.1
         with:
           ref: main
@@ -39,83 +308,106 @@ jobs:
           restore-prefixes-first-match: nix-${{ runner.os }}-
           gc-max-store-size-linux: 6G
 
-      - name: Install JavaScript dependencies
-        run: nix develop --command bun install --frozen-lockfile
+      - name: Download the release directories
+        uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: dist-*
+          path: ${{ runner.temp }}/artifacts
 
-      - name: Prepare release
-        id: meta
+      - name: Download release notes
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/notes
+
+      - name: Verify and combine the checksums
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          COMMIT: ${{ needs.prepare.outputs.commit }}
         run: |
           set -euo pipefail
-          git checkout -B main
-          version="$(jq -r .version nsh.json)"
-          if ! printf '%s' "$version" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'; then
-            echo "nsh.json version '$version' is not semver" >&2
+          tag_commit="$(git rev-parse "v${VERSION}^{commit}")"
+          head_commit="$(git rev-parse HEAD)"
+          if [ "$tag_commit" != "$head_commit" ]; then
+            echo "tag v${VERSION} points to ${tag_commit}, not the pin commit ${head_commit}" >&2
             exit 1
           fi
-          if git rev-parse --verify --quiet "refs/tags/v${version}" >/dev/null; then
-            echo "Tag v${version} already exists" >&2
+          if gh release view "v${VERSION}" >/dev/null 2>&1; then
+            echo "Release v${VERSION} already exists" >&2
             exit 1
           fi
-          if gh release view "v${version}" >/dev/null 2>&1; then
-            echo "Release v${version} already exists" >&2
-            exit 1
-          fi
-          echo "version=${version}" >> "$GITHUB_OUTPUT"
 
-      - name: Build and verify the archive
-        run: |
-          set -euo pipefail
-          version="${{ steps.meta.outputs.version }}"
-          notes="notes/v${version}.md"
-          if [ ! -f "$notes" ]; then
-            notes="${RUNNER_TEMP}/polyglot-v${version}-notes.md"
-            previous="$(git describe --tags --abbrev=0 --match 'v*' HEAD 2>/dev/null || true)"
-            {
-              echo "# Polyglot v${version}"
-              echo
-              echo "## Changes"
-              if [ -n "$previous" ]; then
-                git log "${previous}..HEAD" --no-merges --pretty='- %s (%h)'
-              else
-                git log --no-merges --pretty='- %s (%h)'
-              fi
-            } > "$notes"
-          fi
-          nix develop --command bun run release build --notes "$notes"
-          nix develop --command bun run release verify
-
-      - name: Pin the artifact for Nix
-        run: |
-          set -euo pipefail
-          nix develop --command bun run release pin
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add nix/release.nix
-          if git diff --cached --quiet; then
-            echo "Nix pin already committed."
-          else
-            git commit -m "chore(release): pin v${{ steps.meta.outputs.version }} for Nix"
-            git push origin HEAD:main
-          fi
-
-      - name: Tag the release
-        run: nix develop --command bun run release tag --push
+          out="${RUNNER_TEMP}/publish"
+          rm -rf "$out"
+          mkdir -p "$out"
+          : > "${out}/SHA256SUMS"
+          for entry in \
+            "linux x86_64 tar.gz dist-linux-x86_64" \
+            "macos arm64 zip dist-macos-arm64" \
+            "windows x86_64 zip dist-windows-x86_64"; do
+            read -r target arch format artifact_name <<< "$entry"
+            directory="${RUNNER_TEMP}/artifacts/${artifact_name}"
+            manifest="${directory}/release.json"
+            jq -e --arg version "$VERSION" --arg commit "$COMMIT" \
+              --arg target "$target" --arg arch "$arch" --arg format "$format" \
+              '.version == $version and .commit == $commit and
+               .target == $target and (.arch // .architecture) == $arch and
+               .format == $format and
+               .checks == "passed" and (.dirty | not)' \
+              "$manifest" >/dev/null
+            artifact="$(jq -r .artifact.name "$manifest")"
+            expected="$(jq -r .artifact.sha256 "$manifest")"
+            if [ "$artifact" != "polyglot-${VERSION}-${target}-${arch}.${format}" ]; then
+              echo "${artifact_name} has unexpected artifact ${artifact}" >&2
+              exit 1
+            fi
+            if [ ! -f "${directory}/${artifact}" ]; then
+              echo "${artifact_name} is missing ${artifact}" >&2
+              exit 1
+            fi
+            actual="$(sha256sum "${directory}/${artifact}" | awk '{print $1}')"
+            if [ "$actual" != "$expected" ]; then
+              echo "${artifact} does not match release.json" >&2
+              exit 1
+            fi
+            line="$(cat "${directory}/SHA256SUMS")"
+            if [ "$line" != "${expected}  ${artifact}" ]; then
+              echo "${artifact_name}/SHA256SUMS does not match release.json" >&2
+              exit 1
+            fi
+            printf '%s\n' "$line" >> "${out}/SHA256SUMS"
+            cp "${directory}/${artifact}" "${out}/${artifact}"
+          done
+          cp "${RUNNER_TEMP}/notes/release-notes.md" "${out}/release-notes.md"
+          (cd "$out" && sha256sum --check --strict SHA256SUMS)
 
       - name: Publish the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
         run: |
           set -euo pipefail
-          version="${{ steps.meta.outputs.version }}"
-          artifact="$(jq -r .artifact.name "dist/v${version}/release.json")"
-          gh release create "v${version}" \
-            "dist/v${version}/${artifact}" \
-            "dist/v${version}/SHA256SUMS" \
-            --title "Polyglot v${version}" \
-            --notes-file "dist/v${version}/release-notes.md" \
+          out="${RUNNER_TEMP}/publish"
+          mapfile -t files < <(find "$out" -maxdepth 1 -type f -name 'polyglot-*' | sort)
+          if [ "${#files[@]}" -ne 3 ]; then
+            echo "expected 3 platform archives, found ${#files[@]}" >&2
+            exit 1
+          fi
+          args=(
+            --title "Polyglot v${VERSION}"
+            --notes-file "${out}/release-notes.md"
             --verify-tag
+          )
+          if [ "$PRERELEASE" = "true" ]; then
+            args+=(--prerelease)
+          fi
+          gh release create "v${VERSION}" \
+            "${files[@]}" \
+            "${out}/SHA256SUMS" \
+            "${args[@]}"
 
       - name: Verify the published Nix package
+        if: ${{ needs.prepare.outputs.prerelease != 'true' }}
         run: nix build .#polyglot

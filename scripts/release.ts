@@ -11,6 +11,7 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -39,6 +40,12 @@ type ReleaseManifest = {
   dirty: boolean;
   createdAt: string;
   checks: "passed" | "skipped";
+  /** Operating system the artifact was built for. */
+  target: string;
+  /** Processor architecture in the artifact name. */
+  arch: string;
+  /** Archive format the artifact uses. */
+  format: "tar.gz" | "zip";
   portable: boolean;
   artifact: { name: string; sha256: string; bytes: number };
   toolchain: { nsh: string; rustc: string; bun: string };
@@ -91,6 +98,9 @@ const releaseTargets = {
 /** Operating system a release artifact is built for. */
 type ReleaseTarget = (typeof releaseTargets)[keyof typeof releaseTargets];
 
+/** Archive format published for a target. */
+type ArtifactFormat = "tar.gz" | "zip";
+
 /** The Rust vendor and environment suffix per target. */
 const rustSuffixes = {
   linux: "unknown-linux-gnu",
@@ -106,16 +116,24 @@ const targetsByNodePlatform = {
 } as const;
 
 /** The target this tool runs on: what it packages and verifies. */
-const hostTarget: ReleaseTarget =
-  targetsByNodePlatform[
-    process.platform as keyof typeof targetsByNodePlatform
-  ] ?? releaseTargets.linux;
+const hostTarget = resolveHostTarget();
 
 /** The architecture in artifact names, as Nix spells it. */
 const hostArch = process.arch === "arm64" ? "aarch64" : "x86_64";
 
+/** The architecture published in artifact names, as each platform spells it. */
+const artifactArch = hostTarget === releaseTargets.macos ? "arm64" : hostArch;
+
+/** The archive format this host publishes. */
+const artifactFormat: ArtifactFormat =
+  hostTarget === releaseTargets.linux ? "tar.gz" : "zip";
+
 /** The Rust target triple for this host. */
 const hostTriple = `${hostArch}-${rustSuffixes[hostTarget]}`;
+
+/** The microphone prompt macOS shows before an app may capture audio. */
+const microphoneUsageDescription =
+  "Polyglot translates microphone audio into captions and sends it to Soniox only while a translation session is running.";
 
 /** The glibc loader a portable Linux runner must name. */
 const linuxLoaderPath =
@@ -165,8 +183,36 @@ function tryRun(
 
 /** Resolve an executable from PATH. */
 function which(tool: string): string | null {
-  const result = tryRun("sh", ["-c", `command -v ${tool}`]);
-  return result.ok ? result.stdout.split("\n")[0] : null;
+  return Bun.which(tool) ?? null;
+}
+
+/** Resolve the release target for this host, rejecting unknown platforms. */
+function resolveHostTarget(): ReleaseTarget {
+  const target =
+    targetsByNodePlatform[
+      process.platform as keyof typeof targetsByNodePlatform
+    ];
+  if (!target) {
+    fail(
+      `release packaging supports Linux, macOS, and Windows; ` +
+        `this host is ${process.platform}/${process.arch}`,
+    );
+  }
+  return target;
+}
+
+/** Stop unless this host is in the alpha release matrix. */
+function assertSupportedHost(): void {
+  const supported =
+    (hostTarget === releaseTargets.linux && process.arch === "x64") ||
+    (hostTarget === releaseTargets.macos && process.arch === "arm64") ||
+    (hostTarget === releaseTargets.windows && process.arch === "x64");
+  if (!supported) {
+    fail(
+      `the alpha release matrix covers Linux x86_64, macOS arm64, and ` +
+        `Windows x86_64; this host is ${hostTarget}/${process.arch}`,
+    );
+  }
 }
 
 /** Stop with a release-tool error. */
@@ -250,6 +296,25 @@ function writeCargoLockVersion(version: string): void {
   }
 }
 
+/** Rewrite the local native module version in nsh.lock. */
+function writeNshLockVersion(version: string): void {
+  const path = "nsh.lock";
+  if (!existsSync(path)) {
+    return;
+  }
+  const lock = readJson<{
+    packages?: Array<Record<string, unknown>>;
+  }>(path);
+  const native = lock.packages?.find(
+    (entry) => entry.name === "polyglot-native",
+  );
+  if (!native || native.version === version) {
+    return;
+  }
+  native.version = version;
+  writeFileSync(path, `${JSON.stringify(lock, null, 2)}\n`);
+}
+
 /** Run git with captured output. */
 function git(...args: string[]): string {
   return run("git", args, { capture: true });
@@ -285,30 +350,48 @@ function releaseDir(version: string): string {
 
 /** Conventional artifact name for this host's release target. */
 function artifactName(app: AppMetadata): string {
-  return `${app.name}-${app.version}-${hostTarget}-${hostArch}.tar.gz`;
+  return `${app.name}-${app.version}-${hostTarget}-${artifactArch}.${artifactFormat}`;
 }
 
-/** Tools every release gate needs, whatever the host. */
-const gateTools = ["git", "bun", "nsh", "cargo", "tar", "nixfmt"] as const;
+/** The runner name `nsh package --name` produces on Windows. */
+const windowsExecutable = `${packagedExecutable}.exe`;
 
-/** Tools only a Linux release build needs. */
-const linuxTools = ["patchelf", "pkg-config"] as const;
+/** The bsdtar Windows ships, which creates and reads real zip archives. */
+const windowsTar = join(
+  process.env.SystemRoot ?? "C:\\Windows",
+  "System32",
+  "tar.exe",
+);
+
+/** Tools every release gate needs, whatever the host. */
+const gateTools = ["git", "bun", "nsh", "cargo", "rustc"] as const;
+
+/** Tools and libraries each host needs to gate and package its artifact. */
+const hostTools: Record<ReleaseTarget, readonly string[]> = {
+  linux: ["tar", "nixfmt", "patchelf", "pkg-config"],
+  macos: ["ditto", "codesign", "plutil", "unzip"],
+  windows: [],
+};
 
 /** Host libraries a Linux release build links against. */
 const linuxModules = ["alsa", "gtk4", "webkitgtk-6.0"] as const;
 
 /** Ensure the release toolchain and host libraries are available. */
 function assertToolchain(): void {
-  const tools: readonly string[] = [
-    ...gateTools,
-    ...(hostTarget === releaseTargets.linux ? linuxTools : []),
-  ];
+  const tools: readonly string[] = [...gateTools, ...hostTools[hostTarget]];
   const missing = tools.filter((tool) => which(tool) === null);
   if (missing.length > 0) {
-    fail(`missing ${missing.join(", ")}; run this inside \`devenv shell\``);
+    const hint =
+      hostTarget === releaseTargets.windows
+        ? "install it with the native Bun, Rust, and NSH toolchain"
+        : "run this inside `devenv shell`";
+    fail(`missing ${missing.join(", ")}; ${hint}`);
   }
   if (!existsSync("node_modules")) {
     fail("node_modules is missing; run `bun install`");
+  }
+  if (hostTarget === releaseTargets.windows && !existsSync(windowsTar)) {
+    fail(`missing ${windowsTar}; use a supported Windows installation`);
   }
   if (hostTarget !== releaseTargets.linux) {
     return;
@@ -322,14 +405,14 @@ function assertToolchain(): void {
   }
 }
 
-/** Stop unless this host can build the Linux release the project publishes. */
+/** Stop unless this host can write or check the Linux Nix pin. */
 function assertLinuxRelease(step: string): void {
   if (hostTarget === releaseTargets.linux) {
     return;
   }
   fail(
-    `${step} packages the Linux release artifact, which needs a Linux host; ` +
-      `this host is ${hostTarget}. Run it in CI or on a Linux machine.`,
+    `${step} writes and checks the Linux Nix pin, which needs a Linux host; ` +
+      `this host is ${hostTarget}. Run it on a Linux machine or in CI.`,
   );
 }
 
@@ -375,6 +458,25 @@ function assertVersionSync(app: AppMetadata): void {
       );
     }
   }
+  if (existsSync("nsh.lock")) {
+    const lock = readJson<{
+      packages?: Array<{ name?: unknown; version?: unknown }>;
+    }>("nsh.lock");
+    const native = lock.packages?.find(
+      (entry) => entry.name === "polyglot-native",
+    );
+    if (native && native.version !== app.version) {
+      fail(
+        `version drift: nsh.json ${app.version}, nsh.lock ${String(native.version)}; ` +
+          `run \`bun run release bump ${app.version}\``,
+      );
+    }
+  }
+}
+
+/** Whether a semver has a prerelease suffix before any build metadata. */
+function isPrerelease(version: string): boolean {
+  return version.split("+", 1)[0].includes("-");
 }
 
 /** Resolve a bump alias or explicit version. */
@@ -385,7 +487,10 @@ function resolveVersion(current: string, input: string): string {
   if (input !== "major" && input !== "minor" && input !== "patch") {
     fail(`expected major, minor, patch, or a semver version, got "${input}"`);
   }
-  const [major, minor, patch] = current.split("-")[0].split(".").map(Number);
+  const [major, minor, patch] = current
+    .split(/[-+]/, 1)[0]
+    .split(".")
+    .map(Number);
   if (input === "major") return `${major + 1}.0.0`;
   if (input === "minor") return `${major}.${minor + 1}.0`;
   return `${major}.${minor}.${patch + 1}`;
@@ -394,7 +499,7 @@ function resolveVersion(current: string, input: string): string {
 /** Compare the numeric parts of two semver versions. */
 function compareVersions(left: string, right: string): number {
   const parse = (version: string) =>
-    version.split("-")[0].split(".").map(Number);
+    version.split(/[-+]/, 1)[0].split(".").map(Number);
   const a = parse(left);
   const b = parse(right);
   for (let index = 0; index < 3; index += 1) {
@@ -433,14 +538,20 @@ function check(): void {
   heading(`Checking Polyglot ${app.version} (build ${app.build})`);
 
   gate("Biome", () => run("bunx", ["biome", "check", "."]));
-  const nixFiles = [
-    "flake.nix",
-    "devenv.nix",
-    ...readdirSync("nix")
-      .filter((file) => file.endsWith(".nix"))
-      .map((file) => join("nix", file)),
-  ];
-  gate("Nix format", () => run("nixfmt", ["--check", ...nixFiles]));
+  if (hostTarget === releaseTargets.windows || which("nixfmt") === null) {
+    console.log(
+      "→ Nix format (skipped: nixfmt is unavailable; Linux remains authoritative)",
+    );
+  } else {
+    const nixFiles = [
+      "flake.nix",
+      "devenv.nix",
+      ...readdirSync("nix")
+        .filter((file) => file.endsWith(".nix"))
+        .map((file) => join("nix", file)),
+    ];
+    gate("Nix format", () => run("nixfmt", ["--check", ...nixFiles]));
+  }
   gate("Release tool types", () =>
     run("bunx", ["tsc", "--noEmit", "-p", "scripts"]),
   );
@@ -468,7 +579,7 @@ function check(): void {
   console.log("\nAll release gates passed.");
   if (hostTarget !== releaseTargets.linux) {
     console.log(
-      `Packaging stays on Linux: build, verify, pin, and tag refuse to run on ${hostTarget}.`,
+      `Packaging: \`release build\` and \`release verify\` publish the ${hostTarget} artifact on this host; \`pin\` and \`tag\` stay Linux-only.`,
     );
   }
 }
@@ -503,6 +614,7 @@ function bump(args: string[]): void {
   writeApp({ ...app, version, build });
   writeCargoVersion(version);
   writeCargoLockVersion(version);
+  writeNshLockVersion(version);
 
   console.log(
     `Bumped ${app.version} (build ${app.build}) -> ${version} (build ${build}).`,
@@ -514,14 +626,44 @@ function bump(args: string[]): void {
 
 /** Find the directory nsh package produced. */
 function findPackageDir(root: string): string {
+  const hasBundle = (path: string) =>
+    existsSync(join(path, "nsh")) && statSync(join(path, "nsh")).isDirectory();
+  if (hasBundle(root)) {
+    return root;
+  }
   const directories = readdirSync(root)
     .map((name) => join(root, name))
     .filter((path) => statSync(path).isDirectory());
-  const match = directories.find((path) => existsSync(join(path, "nsh")));
+  const match = directories.find((path) => hasBundle(path));
   if (!match) {
     fail(`nsh package did not produce an app directory in ${root}`);
   }
   return match;
+}
+
+/** Find the macOS app bundle nsh package produced. */
+function findAppBundle(root: string): string {
+  const pending: Array<{ path: string; depth: number }> = [
+    { path: root, depth: 0 },
+  ];
+  while (pending.length > 0) {
+    const next = pending.shift();
+    if (!next) break;
+    for (const entry of readdirSync(next.path)) {
+      const path = join(next.path, entry);
+      if (!statSync(path).isDirectory()) continue;
+      if (
+        entry.endsWith(".app") &&
+        existsSync(join(path, "Contents", "Info.plist"))
+      ) {
+        return path;
+      }
+      if (next.depth < 2) {
+        pending.push({ path, depth: next.depth + 1 });
+      }
+    }
+  }
+  fail(`nsh package did not produce an .app bundle in ${root}`);
 }
 
 /** Find the packaged executable. */
@@ -582,6 +724,68 @@ function setDesktopRenderer(directory: string): void {
     fail(`could not add GSK_RENDERER=cairo to ${desktop}`);
   }
   writeFileSync(path, updated);
+}
+
+/** Inject the microphone prompt and ad-hoc sign the modified app bundle. */
+function prepareMacApp(app: string): void {
+  const plist = join(app, "Contents", "Info.plist");
+  const existing = tryRun("plutil", [
+    "-extract",
+    "NSMicrophoneUsageDescription",
+    "raw",
+    "-o",
+    "-",
+    plist,
+  ]);
+  const args = existing.ok
+    ? ["-replace", "NSMicrophoneUsageDescription", "-string"]
+    : ["-insert", "NSMicrophoneUsageDescription", "-string"];
+  run("plutil", [...args, microphoneUsageDescription, plist]);
+  const description = run(
+    "plutil",
+    ["-extract", "NSMicrophoneUsageDescription", "raw", "-o", "-", plist],
+    { capture: true },
+  );
+  if (description !== microphoneUsageDescription) {
+    fail(`could not write NSMicrophoneUsageDescription to ${plist}`);
+  }
+  console.log(`✓ microphone usage description in ${plist}`);
+
+  run("codesign", ["--force", "--deep", "--sign", "-", app]);
+  run("codesign", ["--verify", "--deep", "--strict", app]);
+  console.log("✓ ad-hoc signed app bundle");
+}
+
+/** Resolve the archive tool without picking up GNU tar on Windows. */
+function tarCommand(): string {
+  return hostTarget === releaseTargets.windows ? windowsTar : "tar";
+}
+
+/** List the entries in the host's release archive. */
+function archiveEntries(artifact: string): string[] {
+  const listing =
+    hostTarget === releaseTargets.linux
+      ? run(tarCommand(), ["-tzf", artifact], { capture: true })
+      : hostTarget === releaseTargets.macos
+        ? run("unzip", ["-Z1", artifact], { capture: true })
+        : run(tarCommand(), ["-tf", artifact], { capture: true });
+  return listing.split(/\r?\n/).filter((entry) => entry.length > 0);
+}
+
+/** Extract the whole archive into a clean directory. */
+function extractArchive(artifact: string, destination: string): void {
+  rmSync(destination, { recursive: true, force: true });
+  mkdirSync(destination, { recursive: true });
+  if (hostTarget === releaseTargets.macos) {
+    run("ditto", ["-x", "-k", artifact, destination]);
+    return;
+  }
+  run(tarCommand(), [
+    ...(hostTarget === releaseTargets.linux ? ["-xzf"] : ["-xf"]),
+    artifact,
+    "-C",
+    destination,
+  ]);
 }
 
 /** Copy license texts from a package directory. */
@@ -831,6 +1035,9 @@ function writeManifest(
     dirty: details.dirty,
     createdAt: new Date().toISOString(),
     checks: details.checks,
+    target: hostTarget,
+    arch: artifactArch,
+    format: artifactFormat,
     portable: details.portable,
     artifact: {
       name: details.artifact,
@@ -861,7 +1068,7 @@ function build(args: string[]): void {
     },
   });
   const app = readApp();
-  assertLinuxRelease("release build");
+  assertSupportedHost();
   assertToolchain();
   assertVersionSync(app);
 
@@ -889,16 +1096,18 @@ function build(args: string[]): void {
   rmSync(directory, { recursive: true, force: true });
   mkdirSync(directory, { recursive: true });
 
-  heading(`Building Polyglot ${app.version} (build ${app.build})`);
+  heading(
+    `Building Polyglot ${app.version} (build ${app.build}) for ${hostTarget}/${artifactArch}`,
+  );
   run("bun", ["run", "overlay:build"]);
 
   const packageRoot = join(".nsh", "release", `v${app.version}`);
   rmSync(packageRoot, { recursive: true, force: true });
   mkdirSync(packageRoot, { recursive: true });
-  run("nsh", [
+  const packageArgs = [
     "package",
     "--target",
-    "linux",
+    hostTarget,
     "--out",
     packageRoot,
     "--name",
@@ -911,33 +1120,61 @@ function build(args: string[]): void {
     String(app.build),
     "--icon",
     iconPath,
-  ]);
-
-  const packageDir = findPackageDir(packageRoot);
-  const runner = findRunner(packageDir, packagedExecutable);
-  portabilize(runner);
-  setDesktopRenderer(packageDir);
+  ];
+  if (hostTarget === releaseTargets.macos && process.arch === "arm64") {
+    packageArgs.push("--arch", "arm64");
+  }
+  run("nsh", packageArgs);
 
   const licenses = join(directory, "licenses");
   writeLicenses(app, licenses);
-  cpSync(licenses, join(packageDir, "licenses"), { recursive: true });
-  copyFileSync("LICENSE", join(packageDir, "LICENSE"));
 
   const name = artifactName(app);
   const artifact = join(directory, name);
-  const parent = dirname(packageDir);
-  run("tar", [
-    "-czf",
-    resolve(artifact),
-    "-C",
-    parent,
-    "--sort=name",
-    "--mtime=@0",
-    "--owner=0",
-    "--group=0",
-    "--numeric-owner",
-    basename(packageDir),
-  ]);
+  let portable = false;
+
+  if (hostTarget === releaseTargets.linux) {
+    const packageDir = findPackageDir(packageRoot);
+    const runner = findRunner(packageDir, packagedExecutable);
+    portabilize(runner);
+    setDesktopRenderer(packageDir);
+    cpSync(licenses, join(packageDir, "licenses"), { recursive: true });
+    copyFileSync("LICENSE", join(packageDir, "LICENSE"));
+    run("tar", [
+      "-czf",
+      resolve(artifact),
+      "-C",
+      dirname(packageDir),
+      "--sort=name",
+      "--mtime=@0",
+      "--owner=0",
+      "--group=0",
+      "--numeric-owner",
+      basename(packageDir),
+    ]);
+    portable = true;
+  } else if (hostTarget === releaseTargets.macos) {
+    const appBundle = findAppBundle(packageRoot);
+    prepareMacApp(appBundle);
+    const stage = join(packageRoot, "package");
+    mkdirSync(stage, { recursive: true });
+    renameSync(appBundle, join(stage, basename(appBundle)));
+    cpSync(licenses, join(stage, "licenses"), { recursive: true });
+    copyFileSync("LICENSE", join(stage, "LICENSE"));
+    run("ditto", ["-c", "-k", "--norsrc", stage, resolve(artifact)]);
+  } else {
+    const packageDir = findPackageDir(packageRoot);
+    cpSync(licenses, join(packageDir, "licenses"), { recursive: true });
+    copyFileSync("LICENSE", join(packageDir, "LICENSE"));
+    run(tarCommand(), [
+      "-a",
+      "-cf",
+      resolve(artifact),
+      "-C",
+      dirname(packageDir),
+      basename(packageDir),
+    ]);
+  }
 
   const digest = sha256(artifact);
   writeFileSync(join(directory, "SHA256SUMS"), `${digest}  ${name}\n`);
@@ -950,7 +1187,7 @@ function build(args: string[]): void {
     commit,
     dirty,
     checks: values["skip-checks"] ? "skipped" : "passed",
-    portable: true,
+    portable,
   });
 
   heading("Release ready");
@@ -964,13 +1201,15 @@ function build(args: string[]): void {
     );
   }
   console.log(
-    `\nNext: run acceptance with this artifact, then \`bun run release pin\`.`,
+    hostTarget === releaseTargets.linux
+      ? "\nNext: run acceptance with this artifact, then `bun run release pin`."
+      : `\nNext: verify this unsigned alpha artifact and upload it. The Nix pin and tag stay Linux-only.`,
   );
 }
 
 /** Verify the archive, checksums, and release record. */
 function verify(): void {
-  assertLinuxRelease("release verify");
+  assertSupportedHost();
   assertToolchain();
   const app = readApp();
   const directory = releaseDir(app.version);
@@ -987,10 +1226,38 @@ function verify(): void {
         `but nsh.json is ${app.version} build ${app.build}`,
     );
   }
+  if (
+    manifest.target !== hostTarget ||
+    manifest.arch !== artifactArch ||
+    manifest.format !== artifactFormat
+  ) {
+    fail(
+      `release.json is for ${manifest.target}/${manifest.arch} ` +
+        `${manifest.format}, but this host builds ${hostTarget}/${artifactArch} ` +
+        `${artifactFormat}`,
+    );
+  }
+  if (manifest.artifact.name !== artifactName(app)) {
+    fail(
+      `release.json names ${manifest.artifact.name}; expected ${artifactName(app)}`,
+    );
+  }
 
   const artifact = join(directory, manifest.artifact.name);
   if (!existsSync(artifact)) {
     fail(`missing artifact: ${artifact}`);
+  }
+  const header = readFileSync(artifact).subarray(0, 4);
+  const validFormat =
+    artifactFormat === "zip"
+      ? header.length === 4 &&
+        header[0] === 0x50 &&
+        header[1] === 0x4b &&
+        header[2] === 0x03 &&
+        header[3] === 0x04
+      : header.length >= 2 && header[0] === 0x1f && header[1] === 0x8b;
+  if (!validFormat) {
+    fail(`${manifest.artifact.name} is not a valid ${artifactFormat} archive`);
   }
   const digest = sha256(artifact);
   if (digest !== manifest.artifact.sha256) {
@@ -1001,20 +1268,29 @@ function verify(): void {
     fail("SHA256SUMS does not match the artifact");
   }
 
-  const entries = run("tar", ["-tzf", artifact], { capture: true })
-    .split("\n")
-    .filter((entry) => entry.length > 0);
-  const executablePattern = new RegExp(`(^|/)${packagedExecutable}$`);
+  const entries = archiveEntries(artifact);
+  const executablePattern =
+    hostTarget === releaseTargets.macos
+      ? new RegExp(
+          `(^|/)${packagedExecutable}\\.app/Contents/MacOS/${packagedExecutable}$`,
+        )
+      : hostTarget === releaseTargets.windows
+        ? new RegExp(`(^|/)${windowsExecutable}$`)
+        : new RegExp(`(^|/)${packagedExecutable}$`);
   const required: Array<{ label: string; pattern: RegExp }> = [
     { label: "executable", pattern: executablePattern },
-    { label: "desktop entry", pattern: /\.desktop$/ },
-    { label: "AppStream metainfo", pattern: /\.metainfo\.xml$/ },
     {
       label: "license notice",
       pattern: /(^|\/)licenses\/THIRD_PARTY_LICENSES\.md$/,
     },
     { label: "project license", pattern: /(^|\/)LICENSE$/ },
   ];
+  if (hostTarget === releaseTargets.linux) {
+    required.push(
+      { label: "desktop entry", pattern: /\.desktop$/ },
+      { label: "AppStream metainfo", pattern: /\.metainfo\.xml$/ },
+    );
+  }
   for (const item of required) {
     if (!entries.some((entry) => item.pattern.test(entry))) {
       fail(`archive is missing its ${item.label}`);
@@ -1031,40 +1307,58 @@ function verify(): void {
     fail("archive contains unsafe paths");
   }
 
-  const runnerEntry = entries.find((entry) => executablePattern.test(entry));
-  if (!runnerEntry) {
-    fail("archive has no runner to inspect");
-  }
-  const desktopEntry = entries.find((entry) => entry.endsWith(".desktop"));
-  if (!desktopEntry) {
-    fail("archive has no desktop entry to inspect");
-  }
   const extractRoot = join(".nsh", "verify", `v${app.version}`);
-  rmSync(extractRoot, { recursive: true, force: true });
-  mkdirSync(extractRoot, { recursive: true });
-  run("tar", ["-xzf", artifact, "-C", extractRoot, runnerEntry, desktopEntry]);
-  const desktop = readFileSync(join(extractRoot, desktopEntry), "utf8");
-  if (!desktop.includes("GSK_RENDERER=cairo")) {
-    fail("desktop entry does not force GSK_RENDERER=cairo");
-  }
-  const runner = join(extractRoot, runnerEntry);
-  const interpreter = run("patchelf", ["--print-interpreter", runner], {
-    capture: true,
-  });
-  if (interpreter !== linuxLoaderPath) {
-    fail(
-      `archive runner uses ${interpreter}; rebuild it with \`bun run release build\``,
+  if (hostTarget === releaseTargets.linux) {
+    const runnerEntry = entries.find((entry) => executablePattern.test(entry));
+    if (!runnerEntry) {
+      fail("archive has no runner to inspect");
+    }
+    const desktopEntry = entries.find((entry) => entry.endsWith(".desktop"));
+    if (!desktopEntry) {
+      fail("archive has no desktop entry to inspect");
+    }
+    extractArchive(artifact, extractRoot);
+    const desktop = readFileSync(join(extractRoot, desktopEntry), "utf8");
+    if (!desktop.includes("GSK_RENDERER=cairo")) {
+      fail("desktop entry does not force GSK_RENDERER=cairo");
+    }
+    const runner = join(extractRoot, runnerEntry);
+    const interpreter = run("patchelf", ["--print-interpreter", runner], {
+      capture: true,
+    });
+    if (interpreter !== linuxLoaderPath) {
+      fail(
+        `archive runner uses ${interpreter}; rebuild it with \`bun run release build\``,
+      );
+    }
+    const rpath = run("patchelf", ["--print-rpath", runner], { capture: true });
+    if (rpath !== "") {
+      fail(`archive runner still has an rpath: ${rpath}`);
+    }
+    if (!manifest.portable) {
+      fail("release.json does not mark the artifact as portable");
+    }
+  } else if (hostTarget === releaseTargets.macos) {
+    extractArchive(artifact, extractRoot);
+    const appBundle = findAppBundle(extractRoot);
+    const executable = join(appBundle, "Contents", "MacOS", packagedExecutable);
+    if (!existsSync(executable) || (statSync(executable).mode & 0o111) === 0) {
+      fail("archive app bundle has no executable");
+    }
+    const plist = join(appBundle, "Contents", "Info.plist");
+    const description = run(
+      "plutil",
+      ["-extract", "NSMicrophoneUsageDescription", "raw", "-o", "-", plist],
+      { capture: true },
     );
-  }
-  const rpath = run("patchelf", ["--print-rpath", runner], { capture: true });
-  if (rpath !== "") {
-    fail(`archive runner still has an rpath: ${rpath}`);
-  }
-  if (!manifest.portable) {
-    fail("release.json does not mark the artifact as portable");
+    if (description !== microphoneUsageDescription) {
+      fail("archive app bundle is missing NSMicrophoneUsageDescription");
+    }
+    run("codesign", ["--verify", "--deep", "--strict", appBundle]);
   }
 
   heading(`Verified Polyglot ${app.version} (build ${app.build})`);
+  console.log(`  target    ${hostTarget}/${artifactArch} (${artifactFormat})`);
   console.log(`  sha256    ${digest}`);
   console.log(`  artifact  ${artifact}`);
   console.log("\nUpload these files to the GitHub release:");
@@ -1107,7 +1401,7 @@ function pin(args: string[]): void {
   const app = readApp();
   assertLinuxRelease("release pin");
   assertPublishable(app, values["allow-placeholder-id"]);
-  if (app.version.includes("-") && !values["allow-prerelease"]) {
+  if (isPrerelease(app.version) && !values["allow-prerelease"]) {
     fail(
       "refusing to pin a prerelease; pass --allow-prerelease for an internal build",
     );
@@ -1183,16 +1477,16 @@ function tag(args: string[]): void {
   if (tagExists(name)) {
     fail(`tag ${name} already exists`);
   }
-  if (!app.version.includes("-") && !existsSync("nix/release.nix")) {
-    fail(
-      "missing nix/release.nix; run `bun run release pin` and commit it first",
-    );
-  }
   const artifactPath = join(releaseDir(app.version), artifactName(app));
   if (!existsSync(artifactPath)) {
     fail(`missing ${artifactPath}; run \`bun run release build\` first`);
   }
-  if (existsSync("nix/release.nix")) {
+  if (!isPrerelease(app.version)) {
+    if (!existsSync("nix/release.nix")) {
+      fail(
+        "missing nix/release.nix; run `bun run release pin` and commit it first",
+      );
+    }
     const pin = readFileSync("nix/release.nix", "utf8");
     if (!pin.includes(`version = "${app.version}"`)) {
       fail(
@@ -1211,6 +1505,7 @@ function tag(args: string[]): void {
   }
   assertArtifactPublishable(app, values["allow-dirty"]);
   verify();
+  const repository = githubRepository();
 
   git("tag", "-a", name, "-m", `Polyglot ${name}`);
   if (values.push) {
@@ -1222,7 +1517,7 @@ function tag(args: string[]): void {
     );
   }
   console.log(
-    `Create the release: https://github.com/${githubRepository()}/releases/new?tag=${name}`,
+    `Create the release: https://github.com/${repository}/releases/new?tag=${name}`,
   );
 }
 
@@ -1238,7 +1533,12 @@ Usage:
   bun run release pin [--base-url URL] [--allow-placeholder-id] [--allow-prerelease] [--allow-dirty]
   bun run release tag [--push] [--allow-dirty] [--allow-placeholder-id]
 
-Run every command from the repository root inside \`devenv shell\`.
+\`build\` and \`verify\` package and check this host's artifact: Linux x86_64
+(tar.gz), macOS arm64 (zipped .app), or Windows x86_64 (zip). \`pin\` and \`tag\`
+write and check the Linux Nix pin, so they require Linux.
+
+Run every command from the repository root. On Linux and macOS use
+\`devenv shell\`; on Windows use the native Bun, Rust MSVC, and NSH toolchain.
 See docs/RELEASING.md for the full runbook.`);
 }
 

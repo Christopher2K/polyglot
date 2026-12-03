@@ -9,21 +9,23 @@
 
 ## Setup and verification
 
-Run commands from the repository root inside the devenv shell. `.envrc` loads it through direnv after `direnv allow`; without direnv, prefix commands with `devenv shell --`. The devenv supplies the pinned NSH, Rust, and Bun/Node 24.
+On Linux and macOS, run commands from the repository root inside the devenv shell. `.envrc` loads it through direnv after `direnv allow`; without direnv, prefix commands with `devenv shell --`. The devenv supplies the pinned NSH, Rust, and Bun/Node 24. On Windows, use the native Bun, Rust MSVC, and NSH toolchain because the Nix devShell is unavailable.
 
-- **Linux** is the release target. The devenv adds GTK4, WebKitGTK 6, ALSA, PipeWire, and `pkg-config`, and sets `GSK_RENDERER=cairo` and `LIBCLANG_PATH` for the pipewire bindgen step.
-- **macOS** is a development host only. It needs Xcode or the Command Line Tools for the Apple SDK and linker; the devenv supplies everything else, and no `pkg-config` or GTK is involved (`patchelf` belongs to the Linux packaging step). Capture uses CoreAudio and credentials live in the macOS Keychain.
-- **Windows** is deferred and untested; do not claim support for it.
+- **Linux x86_64** is the primary release target and the only Nix package. The devenv adds GTK4, WebKitGTK 6, ALSA, PipeWire, and `pkg-config`, and sets `GSK_RENDERER=cairo` and `LIBCLANG_PATH` for the pipewire bindgen step.
+- **macOS Apple silicon** is a release target for an unsigned/ad-hoc alpha app. It needs Xcode or the Command Line Tools for the Apple SDK and linker; the devenv supplies everything else, and no `pkg-config` or GTK is involved (`patchelf` belongs to the Linux packaging step). Capture uses CoreAudio, credentials live in the macOS Keychain, and the package includes `NSMicrophoneUsageDescription`.
+- **Windows x86_64 (MSVC)** is a release target for an unsigned alpha zip, built natively with Bun, Rust, and NSH because the Nix devShell is unavailable. Runtime capture uses WASAPI and credentials live in Windows Credential Manager. Windows ARM is not targeted.
+
+The alpha release matrix is Linux x86_64 `tar.gz`, macOS arm64 zipped `.app`, and Windows x86_64 MSVC zip. Do not claim Developer ID signing, notarization, Authenticode signing, production readiness, universal/Intel macOS, Windows ARM, or completed graphical acceptance.
 
 ```sh
 nsh dev                 # native desktop host with hot reload
 nsh check               # Rust check plus TSX typecheck
 nsh test                # headless NSH tests; currently discovers 0 tests
 bunx biome check .      # non-mutating Biome lint/format/assist check
-bun run release check   # every release gate; runs on any host
+bun run release check   # every release gate; runs on any host, Nix format only where Nix exists
 ```
 
-- `bun run release build`, `verify`, `pin`, and `tag` package and check the published Linux artifact, so they refuse to run off Linux. CI runs them on `ubuntu-24.04`.
+- `bun run release build` and `verify` package and check the current host's artifact, so run them on Linux, macOS, and Windows respectively. `bun run release pin` and `tag` write and check the Linux Nix pin, so they still require Linux. CI runs the release gates on Ubuntu, macOS, and Windows; the **Release** workflow builds all three artifacts, then pins, tags, and publishes once with a combined `SHA256SUMS`.
 - **Do not create or modify tests unless the user explicitly asks.** Run relevant existing tests for verification; if none exist, report that instead of adding tests.
 - Focus existing NSH tests with `nsh test path/to/file.test.tsx` or `nsh test --filter <substring>`. Automated tests must not require real Soniox credentials.
 - For focused native verification, use the real manifest path:

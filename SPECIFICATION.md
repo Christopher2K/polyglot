@@ -144,10 +144,10 @@ An independent streamer who:
 
 | Capability | MVP | Public beta / later |
 | --- | --- | --- |
-| Native Shell desktop app | Required on Linux | Signed and polished distribution |
-| Linux x86_64 and aarch64 | Required MVP; NixOS is the first validation environment | Additional distributions after the acceptance matrix passes |
-| macOS | Development host only; deferred for release | Support only after a separate platform acceptance program |
-| Windows | Deferred; architecture must not prevent support | Support only after a separate platform acceptance program |
+| Native Shell desktop app | Required on Linux, macOS Apple silicon, and Windows x86_64 | Signed and polished distribution |
+| Linux x86_64 | Required MVP and alpha release; NixOS is the first validation environment | aarch64 and additional distributions after their acceptance matrices pass |
+| macOS Apple silicon (arm64) | Required alpha artifact; unsigned/ad-hoc; acceptance matrix in §16.6 | Developer ID signing, notarization, and Intel/universal support after acceptance |
+| Windows x86_64 (MSVC) | Required alpha artifact; unsigned; acceptance matrix in §16.7 | Authenticode signing and ARM support after acceptance |
 | Soniox project API key | Required | Guided key validation and permission diagnostics |
 | Soniox organization balance | Required when an organization key is supplied | Additional usage/cost views |
 | User-selected language pair | Required | Validated quick presets and recent pairs |
@@ -158,11 +158,13 @@ An independent streamer who:
 | Transcript/audio storage | Excluded | Explicit opt-in only, if ever |
 | Analytics/telemetry upload | Excluded | Local diagnostics export only |
 
-The MVP release is blocked until Linux pass their platform acceptance requirements.
+A public release is blocked until each shipped platform passes its graphical acceptance matrix. Alpha artifacts may publish before those matrices run, but must not be described as accepted or production-ready.
 
 ### 6.1 Platform requirements
 
-- **Linux:** a current desktop session on X11 or Wayland with glibc 2.39+, GTK 4.14+, and WebKitGTK 6.0 (the prebuilt NSH host links it even though Polyglot does not use a WebView). Tray support requires an AppIndicator-compatible panel or StatusNotifierItem host. Secret storage requires a running, unlocked Secret Service over DBus. Audio requires ALSA and a functioning PipeWire/PulseAudio-compatible session. NixOS with XFCE and PipeWire is the first validation environment; x86_64 and aarch64 are MVP package targets.
+- **Linux:** a current desktop session on X11 or Wayland with glibc 2.39+, GTK 4.14+, and WebKitGTK 6.0 (the prebuilt NSH host links it even though Polyglot does not use a WebView). Tray support requires an AppIndicator-compatible panel or StatusNotifierItem host. Secret storage requires a running, unlocked Secret Service over DBus. Audio requires ALSA and a functioning PipeWire/PulseAudio-compatible session. NixOS with XFCE and PipeWire is the first validation environment; x86_64 is the release and Nix package target, with aarch64 planned later.
+- **macOS:** macOS 14+ on Apple silicon. The package MUST include `NSMicrophoneUsageDescription`; without it macOS terminates an app that opens the microphone. Capture uses CoreAudio and secrets use the Keychain. The menu-bar/tray, hide-to-tray lifecycle, and single-instance behavior MUST match the Linux contract. Alpha packages are ad-hoc-signed and not notarized, so Gatekeeper requires explicit user approval; Developer ID signing and notarization come later.
+- **Windows:** Windows 10/11 on x86_64 with the MSVC target. Capture uses WASAPI and secrets use Credential Manager. The notification-area tray, hide-to-tray lifecycle, and single-instance behavior MUST match the Linux contract. Alpha builds are unsigned, so SmartScreen may warn. Building requires Visual Studio Build Tools with the C++ workload and Windows SDK, Rust targeting `x86_64-pc-windows-msvc`, Bun, and NSH; the Nix devShell is unavailable on Windows, so builds run natively. Windows ARM is not a target.
 
 ## 7. User experience
 
@@ -705,6 +707,7 @@ Use the platform application-data directory resolved by the Rust core (through N
 - Store the organization key separately as `soniox-organization-api-key`.
 - Retrieve secrets only inside Rust services when needed. The NSH bridge exposes set/replace/delete/configured operations, never a read-back value.
 - On Linux use Secret Service over DBus. A locked, absent, or unreachable service triggers the memory-only fallback rather than a file-based secret.
+- On macOS use the Keychain and on Windows use Credential Manager. The same locked/unavailable behavior and memory-only fallback apply, and secrets never become files or frontend state.
 - Never return secret values through NSH bindings, NSH Storage, overlay routes, URLs, logs, crash reports, or frontend state.
 - The UI exposes only configured/not-configured state and replacement/deletion actions.
 - If OS secure storage is unavailable, explain the limitation and offer memory-only entry for that app run. Plaintext fallback MUST NOT happen silently.
@@ -726,7 +729,7 @@ Use the platform application-data directory resolved by the Rust core (through N
 - Apply HTTP/WebSocket message size limits and connection timeouts.
 - Imported font parsing should use browser/font tooling rather than executing files.
 - Do not expose settings mutation, key management, microphone control, or arbitrary filesystem access through the local HTTP server.
-- Production releases SHOULD be code-signed.
+- Production releases SHOULD be code-signed. The current alpha artifacts are unsigned or ad-hoc-signed and are not production distributions: macOS has no Developer ID signature or notarization, and Windows has no Authenticode signature.
 
 ## 14. State, recovery, and edge cases
 
@@ -798,12 +801,14 @@ Rules:
 ### Distribution
 
 - Production app assets, the compiled Rust core, NSH runtime, and default fonts MUST be bundled in the package produced by `nsh package`.
-- Linux is a required MVP target. `nsh package --target linux` MUST produce an installable archive that runs on a clean guest with the documented GTK/WebKit, AppIndicator, Secret Service, ALSA, and PipeWire/PulseAudio prerequisites but without Rust, Bun, Node, or a development server. AppImage/Flatpak formats MAY follow after the archive passes acceptance.
+- Linux x86_64 is a required MVP and alpha target. `nsh package --target linux` MUST produce an installable archive that runs on a clean guest with the documented GTK/WebKit, AppIndicator, Secret Service, ALSA, and PipeWire/PulseAudio prerequisites but without Rust, Bun, Node, or a development server. The same tarball is the only Nix package and pin. AppImage/Flatpak formats MAY follow after the archive passes acceptance.
+- macOS Apple silicon is a required alpha target. `nsh package --target macos` MUST produce a `Polyglot.app` whose `Info.plist` contains `NSMicrophoneUsageDescription`; the release bundle is ad-hoc re-signed and zipped. It MUST run without Rust, Bun, Node, or a development server. Developer ID signing, notarization, and Intel/universal builds are deferred.
+- Windows x86_64 (MSVC) is a required alpha target. `nsh package --target windows` MUST produce a native app directory, zipped for release, that runs without Rust, Bun, Node, or a development server. The executable is unsigned and Authenticode signing is deferred; Windows ARM is not targeted.
 - The build must bundle licenses for NSH, Rust/transitive native dependencies, `cpal`, fonts, the overlay bundler's dependencies, and frontend code as required.
 
 ## 16. Testing strategy
 
-Run checks from the repository root inside `devenv shell` once the scaffold is complete:
+Run checks from the repository root inside `devenv shell` on Linux and macOS once the scaffold is complete. On Windows, run the same commands from PowerShell with the native Bun, Rust MSVC, and NSH toolchain because the Nix devShell is unavailable there.
 
 ```sh
 nsh check
@@ -811,8 +816,9 @@ nsh test
 cargo test --manifest-path ext/polyglot-native/Cargo.toml
 cargo fmt --manifest-path ext/polyglot-native/Cargo.toml -- --check
 cargo clippy --manifest-path ext/polyglot-native/Cargo.toml --all-targets -- -D warnings
-nsh package --target macos
 nsh package --target linux
+nsh package --target macos
+nsh package --target windows
 ```
 
 `nsh check` type-checks the TSX controller and Rust targets; `nsh test` runs the NSH test suite and Rust crate tests. The direct Cargo commands provide focused native-core feedback. Overlay bundling uses the scaffold's documented Bun command, recorded in `docs/step0.md`, and is development/build tooling only. Automated tests MUST NOT require real Soniox credentials.
@@ -896,6 +902,46 @@ Linux acceptance MUST run on a real Linux host/VM with a graphical XFCE session,
 
 A Lima VM uses synthetic/null audio unless a host microphone is explicitly attached. Synthetic capture proves format and pipeline behavior, but physical-microphone acceptance remains required on at least one Linux host before release. See [docs/step0.md](./docs/step0.md) for the reproducible VM setup.
 
+### 16.6 macOS Apple silicon acceptance matrix
+
+macOS acceptance MUST run on a real Apple silicon Mac with a graphical session, CoreAudio input, and OBS Studio. A headless `nsh test` run is necessary but not sufficient. Record the macOS version, Mac model/chip, OBS version, and package SHA-256 for each run.
+
+| Area | Required proof |
+| --- | --- |
+| Microphone permissions | The TCC prompt appears with the declared usage description; grant, deny, and later re-enable all behave explicitly; denial produces platform-appropriate recovery instructions and no silent capture |
+| Window and menu-bar tray | The NSH window opens, resizes, and remains keyboard accessible; close hides to the menu-bar tray; tray Open, Start/Stop, Clear, Copy OBS URL, and Quit work; tray state is visible without color alone |
+| Hide to tray and lifecycle | Audio, translation, the overlay URL, and an existing OBS connection survive hiding the window; only explicit Quit tears them down |
+| Single instance | A second launch focuses the existing controller and creates no second capture device, provider session, or loopback listener |
+| CoreAudio capture | Default and named devices enumerate; mono 16 kHz PCM reaches Soniox; the input meter works; unplug/device loss is explicit; permission denial and recovery follow §8.2 |
+| Keychain | Keys persist across restart with an unlocked Keychain; locked/unavailable storage produces the documented memory-only fallback and never plaintext or frontend read-back |
+| Loopback overlay | The server binds only to `127.0.0.1`; token, Host/Origin, snapshot, WebSocket, and health behavior match the protocol; non-loopback access fails |
+| OBS rendering | Transparent Browser Source shows only translated captions; preview/overlay painter parity, fonts, idle fade, Clear, reconnect, live theme updates, CJK/RTL/emoji, and scaled viewports pass |
+| Sleep/resume | Sleep/wake during a live session produces Reconnecting, then clean recovery with the same OBS URL and no stale or duplicate captions |
+| Packaged app | The zipped `Polyglot.app` launches with the ad-hoc signature and `NSMicrophoneUsageDescription`; Gatekeeper approval works; it runs without Rust, Bun, Node, or a development server; licenses are present |
+| Clean quit | Quit stops capture, closes the provider and server, and leaves no process or tray icon |
+| Long session | At least eight hours minimized/tray-only with reconnect, device change, sleep/resume, and bounded memory |
+
+### 16.7 Windows x86_64 acceptance matrix
+
+Windows acceptance MUST run on a real Windows 10/11 x86_64 host or VM with a graphical session, WASAPI input, and OBS Studio. A headless `nsh test` run is necessary but not sufficient. Record the Windows version/build, OBS version, and package SHA-256 for each run.
+
+| Area | Required proof |
+| --- | --- |
+| Microphone permissions | Windows microphone privacy settings grant, deny, and later re-enable access explicitly; denial produces platform-appropriate recovery instructions and no silent capture |
+| Window and notification-area tray | The NSH window opens, resizes, and remains keyboard accessible; close hides to the notification area; tray Open, Start/Stop, Clear, Copy OBS URL, and Quit work; tray state is visible without color alone |
+| Hide to tray and lifecycle | Audio, translation, the overlay URL, and an existing OBS connection survive hiding the window; only explicit Quit tears them down |
+| Single instance | A second launch focuses the existing controller and creates no second capture device, provider session, or loopback listener |
+| WASAPI capture | Default and named devices enumerate; mono 16 kHz PCM reaches Soniox; the input meter works; unplug/device loss is explicit; permission denial and recovery follow §8.2 |
+| Credential Manager | Keys persist across restart while Credential Manager is available; unavailable storage produces the documented memory-only fallback and never plaintext or frontend read-back |
+| Loopback overlay | The server binds only to `127.0.0.1`; token, Host/Origin, snapshot, WebSocket, and health behavior match the protocol; non-loopback access fails |
+| OBS rendering | Transparent Browser Source shows only translated captions; preview/overlay painter parity, fonts, idle fade, Clear, reconnect, live theme updates, CJK/RTL/emoji, and scaled viewports pass |
+| Sleep/resume | Sleep/wake during a live session produces Reconnecting, then clean recovery with the same OBS URL and no stale or duplicate captions |
+| Packaged app | The zipped native app launches with the unsigned executable; SmartScreen approval works; it runs without Rust, Bun, Node, or a development server; licenses are present |
+| Clean quit | Quit stops capture, closes the provider and server, and leaves no process or notification-area icon |
+| Long session | At least eight hours minimized/tray-only with reconnect, device change, sleep/resume, and bounded memory |
+
+These matrices are required before claiming platform acceptance or shipping a public release. The alpha release workflow publishes without them; do not describe an alpha artifact as accepted. Graphical acceptance is separate from headless CI on every platform.
+
 ## 17. MVP acceptance scenarios
 
 1. **First caption:** With valid credentials and microphone permission, the user selects French → English, starts translation, speaks, and sees translated partial/final text in both the desktop preview and OBS.
@@ -920,25 +966,25 @@ A Lima VM uses synthetic/null audio unless a host microphone is explicitly attac
 20. **Local-only server:** The listener is unreachable through a non-loopback interface under default settings.
 21. **Port conflict:** An occupied port produces an explicit diagnostic and no silent OBS URL change.
 22. **Long session:** An extended soak test shows no unbounded memory growth, timer throttling in tray mode, or failure at Soniox stream-duration rotation.
-23. **Linux parity:** The complete Linux MVP acceptance matrix passes on both x86_64 and aarch64 NixOS with XFCE, PipeWire, Secret Service, AppIndicator tray support, and OBS; each packaged archive runs without development tools.
+23. **Platform parity:** The complete Linux MVP acceptance matrix passes on x86_64 NixOS with XFCE, PipeWire, Secret Service, AppIndicator tray support, and OBS; each packaged archive runs without development tools. The macOS Apple silicon and Windows x86_64 matrices also pass before either platform is claimed as accepted or included in a public release.
 
 ## 18. Delivery plan
 
 ### Milestone 0 — Step 0 scaffolding and technical spikes
 
-- Initialize the NSH mixed scaffold and confirm the pinned Native Shell, Rust, Cargo, and overlay-bundler versions from `devenv shell` on Linux.
-- Prove close-to-tray/hide and continued background HTTP serving without UI-thread work on both platforms.
-- Prove `cpal` device enumeration, permission handling, mono/16 kHz capture, and packaged-app microphone access on Linux with ALSA/PipeWire, including synthetic and physical input where available.
-- Prove Rust OS-keychain/Secret Service write/read/delete behavior, including locked/unavailable secure storage and the memory-only fallback, without exposing values to TSX.
-- Prove the Linux shell can build the official Native Shell runtime with GTK 4.14+, WebKitGTK 6.0, AppIndicator, Secret Service, ALSA, PipeWire, and pkg-config prerequisites.
+- Initialize the NSH mixed scaffold and confirm the pinned Native Shell, Rust, Cargo, and overlay-bundler versions from `devenv shell` on Linux and macOS, and from the native Windows setup.
+- Prove close-to-tray/hide and continued background HTTP serving without UI-thread work on Linux, macOS, and Windows.
+- Prove `cpal` device enumeration, permission handling, mono/16 kHz capture, and packaged-app microphone access on Linux with ALSA/PipeWire, macOS with CoreAudio, and Windows with WASAPI, including synthetic and physical input where available.
+- Prove Rust OS-credential write/read/delete behavior for Secret Service, the macOS Keychain, and Windows Credential Manager, including locked/unavailable secure storage and the memory-only fallback, without exposing values to TSX.
+- Prove the Linux shell can build the official Native Shell runtime with GTK 4.14+, WebKitGTK 6.0, AppIndicator, Secret Service, ALSA, PipeWire, and pkg-config prerequisites; prove the macOS build with the Apple SDK and the Windows build with the MSVC toolchain and Windows SDK.
 - Connect a minimal Rust client to Soniox with a project key and stream real microphone PCM.
 - Verify one-way translation and original/translated token separation.
 - Verify balance retrieval with a separate read-only organization key.
 - Validate the shared TypeScript Canvas painter in both NSH Canvas and a plain browser Canvas.
-- Confirm the plain OBS page can be bundled at build time and included in Linux NSH packages without a runtime bundler.
-- Decide the final Rust networking/keychain dependencies; Linux is a required MVP platforms.
+- Confirm the plain OBS page can be bundled at build time and included in Linux, macOS, and Windows release packages without a runtime bundler.
+- Decide the final Rust networking and OS-credential dependencies; Linux x86_64, macOS Apple silicon, and Windows x86_64 are the release targets.
 
-**Exit condition:** microphone → Rust core → Soniox → normalized translated tokens works in packaged Linux desktop processes; tray serving survives hiding the window on both; secrets never cross into controller state; Linux secure-storage/audio fallbacks are proven; and both overlay packages build and run without a production Bun/Node dependency.
+**Exit condition:** microphone → Rust core → Soniox → normalized translated tokens works in packaged desktop processes on Linux, macOS, and Windows; tray serving survives hiding the window on all three; secrets never cross into controller state; platform secure-storage/audio fallbacks are proven; and every overlay package builds and runs without a production Bun/Node dependency.
 
 ### Milestone 1 — Desktop foundation and local overlay
 
@@ -973,19 +1019,21 @@ A Lima VM uses synthetic/null audio unless a host microphone is explicitly attac
 
 - Add organization-key management, balance polling, stale states, and billing warnings.
 - Complete log redaction, settings migration, payload limits, and request checks.
-- Run long-session, sleep/wake, minimized, device-hotplug, and crash tests on Linux.
-- release, build the required Linux archive, and bundle required licenses for both.
-- Write concise Linux OBS, Soniox-key, microphone/Secret Service, audio, and troubleshooting guides.
+- Run long-session, sleep/wake, minimized, device-hotplug, and crash tests on Linux, macOS, and Windows.
+- Build the Linux, macOS, and Windows release artifacts, and bundle required licenses for each.
+- Write concise Linux, macOS, and Windows OBS, Soniox-key, microphone/OS-credential, audio, and troubleshooting guides.
 
-**Exit condition:** the packaged Linux apps satisfy the MVP acceptance scenarios and the Linux acceptance matrix without a development server or external Polyglot service.
+**Exit condition:** the packaged apps satisfy the MVP acceptance scenarios on Linux, macOS, and Windows and the platform acceptance matrices without a development server or external Polyglot service.
 
 ## 19. Risks and mitigations
 
 | Risk | Impact | Mitigation |
 | --- | --- | --- |
-| `cpal`/platform audio behavior undermines packaging or permissions | Missing captions or rejected release | Validate packaged Linux ALSA/PipeWire; isolate capture behind a Rust trait; test permission denial, device changes, synthetic input, and sample formats |
-| Linux GTK/WebKit, AppIndicator, Secret Service, or audio dependencies differ across hosts | Tray, secrets, or capture fail on required MVP platform | Pin tested NixOS/XFCE/PipeWire versions; provide explicit host prerequisites; run the Linux acceptance matrix on x86_64 and aarch64 |
-| NSH mixed bridge or desktop lifecycle interrupts long-lived Rust work | Frozen controller or stopped captions | Keep runtime ownership in Rust; use bounded snapshots/events; validate explicit quit mode, tray-only operation, and shutdown on Linux |
+| `cpal`/platform audio behavior undermines packaging or permissions | Missing captions or rejected release | Validate packaged ALSA/PipeWire, CoreAudio, and WASAPI; isolate capture behind a Rust trait; test permission denial, device changes, synthetic input, and sample formats |
+| Linux GTK/WebKit, AppIndicator, Secret Service, or audio dependencies differ across hosts | Tray, secrets, or capture fail on required MVP platform | Pin tested NixOS/XFCE/PipeWire versions; provide explicit host prerequisites; run the Linux acceptance matrix on x86_64 |
+| macOS TCC or ad-hoc signing blocks microphone or launch | No capture or Gatekeeper rejection | Include `NSMicrophoneUsageDescription`, re-sign ad hoc after editing the bundle, document Gatekeeper approval, and test permission deny/re-enable in §16.6 |
+| Windows WASAPI, Credential Manager, or MSVC toolchain differs across hosts | Capture, secrets, or launch fail | Pin the MSVC target and build tools, test the packaged zip without development tools, and document SmartScreen and privacy settings in §16.7 |
+| NSH mixed bridge or desktop lifecycle interrupts long-lived Rust work | Frozen controller or stopped captions | Keep runtime ownership in Rust; use bounded snapshots/events; validate explicit quit mode, tray-only operation, and shutdown on Linux, macOS, and Windows |
 | Translation quality varies by voice, microphone, and language | Core value varies | Test real streamer setups and multiple pairs; preserve strict language hints and clear diagnostics |
 | Provider stream/network limits interrupt long streams | Caption gaps | Native reconnect, bounded buffering, fresh-stream rotation, visible state |
 | Partial updates flood OBS or the local hub | Latency/resource use | 180 ms coalescing, deduplication, bounded per-client queues |
@@ -1000,7 +1048,7 @@ A Lima VM uses synthetic/null audio unless a host microphone is explicitly attac
 ## 20. Decisions made in this draft
 
 - Polyglot is a local desktop product, not the hosted multi-tenant product described by the reference standalone-product draft.
-- Linux is required MVP platforms.
+- Linux x86_64, macOS Apple silicon, and Windows x86_64 are the alpha release targets; Linux x86_64 is the only Nix package and pin.
 - The Rust `nshm` core, not controller TypeScript or browser JavaScript, owns microphone capture and Soniox communication.
 - NSH provides native desktop windows, tray, accessibility, lifecycle, and the typed TSX/Rust bridge; it does not replace the product's Rust runtime.
 - NSH Storage is not secret storage, and NSH Speech is not a raw-audio capture API.
